@@ -1,8 +1,56 @@
 # Christmas at the Kittiwake — mapped wreck edition
 An original stylized 3D WebGL game, inspired by Nyghtowl's Kittiwake dive footage, with a holiday scavenger hunt. All geometry is independently modeled; there is no footage playback or third-party reference mesh. No data is sent to any service.
 
+**[Play Christmas at the Kittiwake](https://nyghtowl.github.io/kittiwake-christmas/)** · [Watch a 9-second gameplay preview (MP4)](https://nyghtowl.github.io/kittiwake-christmas/media/gameplay-preview.mp4)
+
+[![Gameplay preview: ship map, bridge, funnel and a swim through the interior](media/gameplay-preview.gif)](https://nyghtowl.github.io/kittiwake-christmas/)
+
+Explore a real dive site reimagined as a festive underwater world. Find wreck landmarks, hidden wildlife, and missing ornaments without a fixed route.
+
+### A look below the surface
+
+| Wreck overview | The air chamber |
+| --- | --- |
+| ![Whole-ship map with six dive locations](media/ship-map.jpg) | ![Decorated cylindrical chamber and its entry hatch](media/air-chamber.jpg) |
+| **Dive the bridge** | **Explore below deck** |
+| ![Diver exploring the bridge decorated in holiday lights](media/bridge.jpg) | ![First-person view through the interior bulkheads](media/interior.jpg) |
+
+[Look down the open funnel](media/open-funnel.jpg).
+
+### The real wreck behind the game
+
+Watch Nyghtowl's published 360° dive videos of the [air pocket](https://www.youtube.com/watch?v=63RPSn0Qmbs) and [inside the USS Kittiwake](https://www.youtube.com/watch?v=po3r932eyP4). The game is an imaginative interpretation of those dives, not a video tour or navigation guide.
+
 ## Play
 WASD or touch joystick moves horizontally; drag to look; Space/Shift or touch arrows rise/sink; E inspects nearby discoveries; C toggles trim; V changes view. R enters/leaves a marked hatch when close. The distinct open funnel can connect to the engine-bay vignette. The closed air-chamber vignette has a side opening, rippling surface and hidden holiday bell. Use Ship map to jump to any of six outside dive locations. Finish 13 discoveries and 5 holiday goals: collect two parcels and the star to light the holiday tree. Two octopuses remain unmarked until close with light on. Recovered gifts, camera, animals, Christmas decorations and holiday story are fictional.
+
+## How it works
+
+The dive footage was a **reference**, not a video background. Visible landmarks informed independently modeled geometry, and cropped material surfaces became raster textures. The full game is rendered in real time in the player's browser. It is not an automatic reconstruction or a surveyed wreck model.
+
+```mermaid
+flowchart TD
+    subgraph Build[Build time]
+        A[Original 360 dive footage - private] --> B[Review landmarks and surface textures]
+        R[Public wreck reference - view only] --> B
+        B --> M[Approximate 3D geometry and cropped textures]
+        M --> P[Static HTML, CSS, JS and assets]
+    end
+    P --> G[GitHub Pages]
+    subgraph Browser[Player browser]
+        I[Keyboard, pointer or touch] --> L[Game loop: movement, collisions, zones and discoveries]
+        L --> H[HUD and field journal]
+        L --> S[3D scene: wreck, diver, wildlife and lighting]
+        S --> W[Three.js and WebGL GPU rasterization]
+        W --> C[Interactive canvas]
+    end
+    G --> L
+    G --> S
+```
+
+- **Rendering:** Three.js creates meshes, materials, lights, a camera, and animated underwater elements. WebGL rasterizes the scene on the device.
+- **World and gameplay:** `game.js` contains geometry, movement and collision checks, hatch transitions, animation, discovery logic, and the dive/holiday journal. The UI is ordinary HTML/CSS. Progress is held in memory during each session.
+- **Assets and hosting:** `assets/` contains the material JPEGs and bump textures; `vendor/` contains Three.js. GitHub Pages hosts the static files. No server, database, API key, live AI inference, or account is needed to play.
 
 ## Reference work and limits
 - Wreck silhouette and basic layout use the public, view-only 3D reference by Reef Smart Guides, https://sketchfab.com/models/546207c69c9448b999839102adb19c96/embed and https://reefsmartguides.com/kittiwake/. These are visual references only; no mesh, image, watermark, or texture copied or redistributed. Layout includes a continuous hull, wide forward superstructure, open funnel immediately astern of it, adjacent narrow vessel, aft recovery frame and capped aft cylinder, nearby rocky reef. The length/beam proportions are informed by the vessel dimensions and dive operator description: https://sunsethouse.com/tour/diving-the-kittiwake-wreck/.
