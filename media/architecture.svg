@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="565" viewBox="0 0 1040 565" role="img" aria-labelledby="title desc">
+ <title id="title">From real dive to playable WebGL wreck</title><desc id="desc">Private dive footage and a view-only reference inform original geometry and cropped textures. Static files are served by GitHub Pages. The player browser processes controls, updates game state, draws the scene through Three.js and WebGL, and updates the HTML field journal.</desc>
+ <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#398f89"/></marker></defs>
+ <rect width="1040" height="565" rx="22" fill="#082d37"/>
+ <g font-family="Inter,system-ui,-apple-system,BlinkMacSystemFont,Arial,sans-serif">
+ <text x="32" y="44" font-size="29" font-weight="750" fill="#fcf3df">From real dive to playable wreck</text>
+ <text x="32" y="69" font-size="17" fill="#b8dddd">Two separate stages: preparing the world and rendering it interactively.</text>
+ <rect x="22" y="90" width="996" height="187" rx="15" fill="#124651" stroke="#30716f"/>
+ <text x="38" y="117" font-size="15" letter-spacing="2" font-weight="750" fill="#b9dfd1">01 • OFFLINE BUILD</text>
+ <g fill="#fdf1d7" stroke="#d5e3c7" stroke-width="1.4"><rect x="38" y="135" width="228" height="117" rx="12"/><rect x="287" y="135" width="228" height="117" rx="12"/><rect x="536" y="135" width="228" height="117" rx="12"/><rect x="785" y="135" width="217" height="117" rx="12"/></g>
+ <g fill="#143d43" font-size="18" font-weight="750"><text x="52" y="163">Dive references</text><text x="301" y="163">Review and model</text><text x="550" y="163">Game world</text><text x="799" y="163">Static bundle</text></g>
+ <g fill="#35595a" font-size="16"><text x="52" y="187">Private 360 footage</text><text x="52" y="211">Public wreck reference</text><text x="52" y="233">(view only)</text><text x="301" y="187">Identify landmarks</text><text x="301" y="211">Crop material textures</text><text x="550" y="187">Original 3D geometry</text><text x="550" y="211">Raster images + bump maps</text><text x="799" y="187">HTML, CSS, JavaScript</text><text x="799" y="211">Assets + Three.js</text></g>
+ <g stroke="#82c9bd" stroke-width="3.2" fill="none" marker-end="url(#arrow)"><path d="M267 194H284"/><path d="M516 194H533"/><path d="M765 194H782"/><path d="M894 254V283H521V295"/></g>
+ <rect x="355" y="296" width="330" height="45" rx="22" fill="#e3a962"/><text x="520" y="324" text-anchor="middle" font-size="20" font-weight="750" fill="#16383d">GitHub Pages • static hosting</text>
+ <path d="M520 341V360" stroke="#82c9bd" stroke-width="3.2" marker-end="url(#arrow)"/>
+ <rect x="22" y="360" width="996" height="183" rx="15" fill="#124651" stroke="#30716f"/>
+ <text x="38" y="388" font-size="15" letter-spacing="2" font-weight="750" fill="#b9dfd1">02 • PLAYER'S BROWSER (NO BACKEND)</text>
+ <g fill="#fdf1d7" stroke="#d5e3c7" stroke-width="1.4"><rect x="38" y="406" width="209" height="112" rx="12"/><rect x="270" y="406" width="259" height="112" rx="12"/><rect x="552" y="406" width="209" height="112" rx="12"/><rect x="784" y="406" width="218" height="112" rx="12"/></g>
+ <g fill="#143d43" font-size="18" font-weight="750"><text x="52" y="434">Input</text><text x="284" y="434">Game loop + state</text><text x="566" y="434">Three.js + WebGL</text><text x="798" y="434">Interactive display</text></g>
+ <g fill="#35595a" font-size="15.5"><text x="52" y="458">Keyboard / pointer</text><text x="52" y="480">Touch controls</text><text x="284" y="458">Movement, collisions, zones</text><text x="284" y="480">Discoveries + animation</text><text x="566" y="458">Scene, camera, lights</text><text x="566" y="480">GPU rasterization</text><text x="798" y="458">3D canvas</text><text x="798" y="480">HTML HUD + journal</text></g>
+ <g stroke="#82c9bd" stroke-width="3.2" fill="none" marker-end="url(#arrow)"><path d="M248 459H267"/><path d="M530 459H549"/><path d="M762 459H781"/><path d="M398 519V526H895V519" stroke-dasharray="6 4"/></g>
+ <text x="650" y="540" font-size="11" fill="#b9dfd1" text-anchor="middle">game state updates HUD directly</text>
+ </g>
+</svg>

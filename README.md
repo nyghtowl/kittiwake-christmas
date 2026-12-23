@@ -28,6 +28,11 @@ WASD or touch joystick moves horizontally; drag to look; Space/Shift or touch ar
 
 The dive footage was a **reference**, not a video background. Visible landmarks informed independently modeled geometry, and cropped material surfaces became raster textures. The full game is rendered in real time in the player's browser. It is not an automatic reconstruction or a surveyed wreck model.
 
+![Architecture: offline dive-reference modeling, static GitHub Pages hosting, and the WebGL game loop in the player browser](media/architecture.svg)
+
+<details>
+<summary>Editable Mermaid diagram</summary>
+
 ```mermaid
 flowchart TD
     subgraph Build[Build time]
@@ -47,6 +52,8 @@ flowchart TD
     G --> L
     G --> S
 ```
+
+</details>
 
 - **Rendering:** Three.js creates meshes, materials, lights, a camera, and animated underwater elements. WebGL rasterizes the scene on the device.
 - **World and gameplay:** `game.js` contains geometry, movement and collision checks, hatch transitions, animation, discovery logic, and the dive/holiday journal. The UI is ordinary HTML/CSS. Progress is held in memory during each session.
