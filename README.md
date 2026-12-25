@@ -1,5 +1,5 @@
 # Christmas at the Kittiwake — mapped wreck edition
-An original stylized 3D WebGL game, inspired by Nyghtowl's Kittiwake dive footage, with a holiday scavenger hunt. All geometry is independently modeled; there is no footage playback or third-party reference mesh. No data is sent to any service.
+An original stylized 3D WebGL game, inspired by Nyghtowl's Kittiwake dive footage, with a holiday scavenger hunt. All geometry is independently modeled; there is no footage playback or third-party reference mesh. The live game can optionally send aggregate gameplay analytics to the owner’s self-hosted Umami service; no player account is required. Analytics is disabled in unconfigured local builds.
 
 **[Play Christmas at the Kittiwake](https://nyghtowl.github.io/kittiwake-christmas/)** · [Watch a 9-second gameplay preview (MP4)](https://nyghtowl.github.io/kittiwake-christmas/media/gameplay-preview.mp4)
 
@@ -67,3 +67,18 @@ flowchart TD
 
 ## Run locally or on GitHub Pages
 Serve the folder as a static site, entry point index.html. Three.js r169 is vendored under MIT (vendor/THREE-LICENSE.txt). Source and textures are provided in the static bundle; the owner retains ownership of the source dive footage. The game is an artistic interpretation and not a navigation or dive training aid.
+
+## Optional usage analytics
+Tracking runs only on the public game page, using a dedicated Umami website ID set in `analytics.js`.
+Local and forked copies send nothing.
+On the configured public hostname, Umami receives pageviews and a short allowlist of
+gameplay milestones: start/restart, entering the wreck and air chamber, reaching the
+air pocket, finding each octopus, completing the holiday goals and entire journal,
+and visible play milestones (30 seconds, 2, 5, and 10 minutes). Counts are not exact
+unique people; blockers and network failures can exclude visits. Nothing depends on
+the tracker. No player-supplied values, coordinates, cookies, credentials, cross-site
+IDs, free-form input or query strings are deliberately added by the game. Referrer
+and standard technical attributes follow the Umami tracker. Browser DNT/GPC are
+honored. The tracker script and public collection endpoint must be reachable, but
+the administration dashboard stays private. Use a dedicated game website ID, not
+one shared with the personal website.
