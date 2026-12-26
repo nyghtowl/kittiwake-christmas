@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import { createMarineSchedule } from './marine-schedule.js';
-import { AIR_SECONDS, SURFACE_Y, newDive, advanceDive, airTime } from './dive-challenge.js';
+import { AIR_SECONDS, SURFACE_Y, diveDuration, simulatedRemaining, newDive, advanceDive, airTime } from './dive-challenge.js';
+import { MarineAcoustics } from './marine-acoustics.js';
 import { solids as interiorSolids, lamps as interiorLamps } from './interior-layout.js';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { EffectComposer } from './vendor/postprocessing/EffectComposer.js';
@@ -521,9 +522,10 @@ for(const [kind,file,n] of [['sting','stingray',3],['turtle','sea-turtle',1],['p
   }console.info('Marine model loaded',file,n,data.animations.length);
  },undefined,e=>console.warn('Optional wildlife model unavailable',file,e));
 }
+const marineAudio=new MarineAcoustics();
 let marineEvents=[],marineActive=null;
 const marineElapsed=()=>tankState.initial-tankState.remaining;
-function resetMarine(){marineEvents=createMarineSchedule();marineActive=null;ray.visible=false;for(const group of Object.values(animals))for(const {root} of group)root.visible=false;}
+function resetMarine(){marineAudio.quiet();marineEvents=createMarineSchedule(Math.random,tankState.initial);marineActive=null;ray.visible=false;for(const group of Object.values(animals))for(const {root} of group)root.visible=false;}
 function orientMarine(root,pos,direction,roll=0){
  if(direction.lengthSq()>.00001){let bearing=Math.atan2(-direction.x,-direction.z);root.rotation.set(Math.atan2(direction.y,Math.hypot(direction.x,direction.z)),bearing,roll,'YXZ');}
  root.position.copy(pos);
@@ -564,7 +566,7 @@ function updateMarine(dt){
  const outside=zone==='deck',running=playing&&outside,elapsed=marineElapsed();
  for(const group of Object.values(animals))for(const {root} of group)root.visible=false;
  ray.visible=false;
- if(!outside)return;
+ if(!outside){marineAudio.quiet();return;}
  // Regular bottom rays remain on separate, gently curved sand-side routes.
  for(let i=0;i<Math.min(2,animals.sting.length);i++){
   const {root,mix}=animals.sting[i];
@@ -594,6 +596,8 @@ function updateMarine(dt){
   for(const e of marineEvents)if(!e.done&&elapsed>=e.at+100)e.done=true;
   for(const next of marineEvents.filter(e=>!e.done&&elapsed>=e.at&&elapsed<e.at+100).sort((a,b)=>Number(b.kind==='whale'||b.kind==='dolphin')-Number(a.kind==='whale'||a.kind==='dolphin')||a.at-b.at)){if(prepareEncounter(next)){next.started=elapsed;marineActive=next;break;}}
  }
+ const source=marineActive?marinePoint(marineActive.path,Math.min(1,Math.max(0,(elapsed-marineActive.started)/marineActive.span))):null;
+ marineAudio.update(marineActive,source,player,V(-Math.sin(yaw),0,-Math.cos(yaw)),running&&!fullMap&&!document.hidden);
 }
 
 
@@ -662,11 +666,13 @@ function pointToward(p){let d=p.clone().sub(player);yaw=Math.atan2(-d.x,-d.z);pi
 function updateJournal(){for(const t of tasks)t.button.style.display=!!t.holiday===(journal==='holiday')?'block':'none';$('diveTab').classList.toggle('selected',journal==='dive');$('holidayTab').classList.toggle('selected',journal==='holiday');let d=tasks.filter(t=>!t.holiday).length,h=tasks.length-d;let df=[...found].filter(i=>!tasks[i].holiday).length,hf=found.size-df;$('count').textContent=df+' / '+d;$('giftCount').textContent=hf+' / '+h;$('hearts').textContent='◆'.repeat(df)+'◇'.repeat(d-df)}
 $('diveTab').onclick=()=>{journal='dive';updateJournal()};$('holidayTab').onclick=()=>{journal='holiday';updateJournal()};
 for(let i=0;i<tasks.length;i++){let d=tasks[i];d.button=document.createElement('button');d.button.className='goal';d.button.innerHTML='<span class="icon">'+d.icon+'</span>'+d.title;d.button.onclick=()=>aim(i);$('goalList').append(d.button);d.pin=document.createElement('button');d.pin.className='pin';d.pin.textContent=d.icon;d.pin.title=d.title;d.pin.setAttribute('aria-label',d.title);d.pin.onclick=()=>{if(player.distanceTo(d.p)<2.0&&isAvailable(d))discover(i);else aim(i)};$('markerLayer').append(d.pin)}
-function chime(){try{let ctx=chime.ctx||(chime.ctx=new (window.AudioContext||window.webkitAudioContext)());ctx.resume();let t=ctx.currentTime;for(let [i,f] of [523.25,659.25,783.99].entries()){let o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+i*.075);g.gain.linearRampToValueAtTime(.055,t+i*.075+.035);g.gain.exponentialRampToValueAtTime(.001,t+i*.075+.4);o.connect(g).connect(ctx.destination);o.start(t+i*.075);o.stop(t+i*.075+.42)}}catch(e){}}
-let tankState=newDive(),lastAirTick=performance.now(),warningTier=0;
+function chime(){if(!marineAudio.enabled)return;try{let ctx=chime.ctx||(chime.ctx=new (window.AudioContext||window.webkitAudioContext)());ctx.resume();let t=ctx.currentTime;for(let [i,f] of [523.25,659.25,783.99].entries()){let o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+i*.075);g.gain.linearRampToValueAtTime(.055,t+i*.075+.035);g.gain.exponentialRampToValueAtTime(.001,t+i*.075+.4);o.connect(g).connect(ctx.destination);o.start(t+i*.075);o.stop(t+i*.075+.42)}}catch(e){}}
+let diveMode='explore',tankState=newDive(),lastAirTick=performance.now(),warningTier=0;
 function paintAir(){
  const seconds=tankState.remaining;
  $('airTime').textContent=airTime(seconds);
+ $('simTime').textContent=airTime(simulatedRemaining(tankState))+' simulated';
+ $('airMeter').setAttribute('aria-valuemax',String(tankState.initial));
  $('airFill').style.width=(Math.max(0,seconds/tankState.initial)*100)+'%';
  $('airMeter').setAttribute('aria-valuenow',String(Math.ceil(seconds)));
  $('airMeter').setAttribute('aria-valuetext',airTime(seconds)+' air time remaining');
@@ -677,7 +683,7 @@ function finishDive(result){
  if(!playing)return;
  const counts=[...found].filter(i=>!tasks[i].holiday).length;
  const giftsFound=found.size-counts;
- playing=false;vel.set(0,0,0);keys.clear();joy={x:0,y:0};rise=sink=false;
+ playing=false;marineAudio.quiet();vel.set(0,0,0);keys.clear();joy={x:0,y:0};rise=sink=false;
  fullMap=false;$('interiorChart').classList.add('hidden');$('mapStops').classList.add('hidden');
  $('doneBadge').textContent=result==='complete'?'✦ FIELD JOURNAL COMPLETE':result==='surfaced'?'✦ SAFELY BACK ABOVE':'✦ DIVE TIME EXPIRED';
  $('doneTitle').textContent=result==='complete'?'Merry Christmas!':result==='surfaced'?'Back at the surface!':'Out of air.';
@@ -702,7 +708,7 @@ function checkSurface(){
  if(!playing||zone!=='deck'||player.y<SURFACE_Y-.06)return;
  tankState=advanceDive(tankState,0,{surfaced:true});paintAir();finishDive(tankState.status);
 }
-document.addEventListener('visibilitychange',()=>{lastAirTick=performance.now();});
+document.addEventListener('visibilitychange',()=>{lastAirTick=performance.now();if(document.hidden)marineAudio.quiet();});
 function discover(i){let t=tasks[i];if(!playing||found.has(i)||!isAvailable(t))return;
  if(i===10&&![7,8,9].every(j=>found.has(j))){notice('Recover the two parcels and the missing star before lighting the tree.');journal='holiday';updateJournal();return}
  found.add(i);if(t.oct===0)analyticsEvent('reef_octopus_found');if(t.oct===1)analyticsEvent('sand_octopus_found');if(t.surface)analyticsEvent('air_pocket_reached');if(tasks.every((task,index)=>!task.holiday||found.has(index)))analyticsEvent('holiday_complete');if(i===4)cameraObj.visible=false;if(i>=7&&i<=9)gifts[i-7].visible=false;if(i===10)lightTree(true);if(i===16){jingle.visible=false;chime()}
@@ -721,8 +727,11 @@ $('map').onclick=()=>{if(zone==='hold'){const chart=$('interiorChart');chart.cla
 
 function pointIn(p,poly){let x=p.x,z=p.z,c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){let a=poly[i],b=poly[j];if(((a[1]>z)!=(b[1]>z))&&(x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]))c=!c}return c}
 function collision(p){if(zone==='bell'){let q=bellLocal(p);if(q.y<.30||q.y>bellH+.13||Math.hypot(q.x,q.z)>bellR-.17)return true;return false}if(zone==='hold')return holdBlocked(hold.worldToLocal(p.clone()));if(p.y<.32||p.y>SURFACE_Y+.30||Math.abs(p.x)>78||Math.abs(p.z)>52)return true;const q=lpos(p);const bc=bellLocal(p);if(bc.y>.02&&bc.y<bellH+.35&&Math.hypot(bc.x,bc.z)<bellR+.1&&!(Math.abs(bc.x)<.78&&bc.z>bellR-.26&&bc.y>1.1&&bc.y<2.8))return true;if(q.y<.19&&q.y>-4.8&&pointIn(q,trace)&&!((entries.some(e=>e.poly&&pointIn(q,e.poly)))&&q.y>-1.36))return true;let fq=funnelLocal(p),fr=Math.hypot(fq.x,fq.z);if(fq.y>-.1&&fq.y<5.15&&fr>1.41&&fr<2.13)return true;if(q.y>-.1&&q.y<2.85&&pointIn(q,midFoot))return true;if([2.7,5.35,7.65].some((y,i)=>Math.abs(q.y-y)<.16&&pointIn(q,[midFoot,bridgeFoot,upperFoot][i])))return true;if(q.y>-.06&&q.y<.82&&Math.abs(q.x+3.15)<1.14&&Math.abs(q.z+.42)<.72)return true;if(q.y<.87&&q.y>0&&Math.hypot(q.x-1.9,q.z+1.34)<.43)return true;return false}
-function start(){tankState=newDive();resetMarine();lastAirTick=performance.now();warningTier=0;warnTimer=0;rate=0;keys.clear();joy={x:0,y:0};rise=sink=false;paintAir();$('interiorChart').classList.add('hidden');zone='deck';journal='dive';first=false;fullMap=false;camDist=9.2;player.copy(spawn);oldY=player.y;cam.position.copy(player).add(V(3,6,9));vel.set(0,0,0);found.clear();cameraObj.visible=true;jingle.visible=true;gifts.forEach(g=>g.visible=true);revealed=[false,false];lightTree(false);$('section').textContent='Grand Cayman · aft working deck';$('zone').textContent='Enter hold · R';$('view').textContent='Diver view';for(let d of tasks){d.button.classList.remove('found');d.pin.classList.remove('got');d.pin.textContent=d.icon}updateJournal();$('intro').classList.add('hidden');$('done').classList.add('hidden');playing=true;pointToward(wpos(-32.0,4.0,7.4));canvas.focus()}
-$('start').onclick=()=>{start();analyticsEvent('dive_start')};$('reset').onclick=()=>{start();analyticsEvent('dive_start');analyticsEvent('dive_restart')};$('keep').onclick=()=>{start();analyticsEvent('dive_start');analyticsEvent('dive_restart')};$('inspect').onclick=inspect;
+function start(){tankState=newDive(diveDuration(diveMode));marineAudio.unlock();resetMarine();lastAirTick=performance.now();warningTier=0;warnTimer=0;rate=0;keys.clear();joy={x:0,y:0};rise=sink=false;paintAir();$('interiorChart').classList.add('hidden');zone='deck';journal='dive';first=false;fullMap=false;camDist=9.2;player.copy(spawn);oldY=player.y;cam.position.copy(player).add(V(3,6,9));vel.set(0,0,0);found.clear();cameraObj.visible=true;jingle.visible=true;gifts.forEach(g=>g.visible=true);revealed=[false,false];lightTree(false);$('section').textContent='Grand Cayman · aft working deck';$('zone').textContent='Enter hold · R';$('view').textContent='Diver view';for(let d of tasks){d.button.classList.remove('found');d.pin.classList.remove('got');d.pin.textContent=d.icon}updateJournal();$('intro').classList.add('hidden');$('done').classList.add('hidden');playing=true;pointToward(wpos(-32.0,4.0,7.4));canvas.focus()}
+$('start').onclick=()=>{diveMode=document.querySelector('input[name=diveMode]:checked').value;start();analyticsEvent('dive_start')};
+ for(const input of document.querySelectorAll('input[name=diveMode]'))input.addEventListener('change',()=>{diveMode=input.value;tankState=newDive(diveDuration(diveMode));paintAir();});
+ $('changeMode').onclick=()=>{$('done').classList.add('hidden');$('intro').classList.remove('hidden');tankState=newDive(diveDuration(diveMode));paintAir();$('start').focus();};
+ $('sound').onclick=()=>{marineAudio.setEnabled(!marineAudio.enabled);$('sound').setAttribute('aria-pressed',String(marineAudio.enabled));$('sound').textContent=marineAudio.enabled?'Sound: on':'Sound: off';canvas.focus();};$('reset').onclick=()=>{start();analyticsEvent('dive_start');analyticsEvent('dive_restart')};$('keep').onclick=()=>{start();analyticsEvent('dive_start');analyticsEvent('dive_restart')};$('inspect').onclick=inspect;
 $('view').onclick=()=>{fullMap=false;first=!first;$('view').textContent=first?'Overview':'Diver view';notice(first?'First-person dive':'Follow your diver');canvas.focus()};
 $('photo').onclick=()=>{renderDive();canvas.toBlob(blob=>{if(!blob){notice('Photo unavailable');return;}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Kittiwake-dive-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);notice('Photo saved without the HUD.');},'image/png');};$('cleanView').onclick=()=>{const on=document.body.classList.toggle('clean-view');$('cleanView').textContent=on?'Show HUD':'Clean view';canvas.focus()};$('light').classList.toggle('active',light);$('light').onclick=()=>{light=!light;$('light').classList.toggle('active',light);canvas.focus()};
 function toggleTrim(){trim=!trim;$('trim').classList.toggle('active',trim);$('trim').textContent=trim?'Trim on · C':'Trim · C';canvas.focus()}

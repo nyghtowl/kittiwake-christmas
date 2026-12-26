@@ -1,6 +1,6 @@
 # Marine life and visual quality pass
 
-This version preserves the two independently explorable interior circuits, original discovery goals, and existing analytics. The arcade dive lasts 10 minutes. Wildlife is ambient, not a required collectible or a reward for pursuit.
+This version preserves the two independently explorable interior circuits, original discovery goals, and existing analytics. The default exploration mode lasts 20 real minutes; challenge mode lasts 10. Both represent 60 simulated minutes. Common passes are more numerous on longer dives; rare-animal probabilities are unchanged. Wildlife is ambient, not a required collectible or a reward for pursuit.
 
 - Regular southern-stingray-inspired sand cruises; occasional close, non-contact passes.
 - Schools of silver jack-like pelagics, one or two possible green-turtle-like sightings, occasional spotted eagle ray.
@@ -12,4 +12,6 @@ This version preserves the two independently explorable interior circuits, origi
 - Blender-source meshes and animated glTF assets are original, approximate wildlife designs. See `blender/build_marine_life.py` and `blender/build_predators.py`.
 - Exterior quality: PBR sand textures, gentler caustics, softer light shafts, depth-dependent fog and balanced lighting. High graphics retains contact shadows and adds exterior AO; basic mode reduces rendering load.
 
-Verify with `node tests/marine-schedule.mjs`, `node tests/dive-challenge.mjs`, `node tests/interior-connectivity.mjs`. Browser verified new model loads, no console errors, 10-minute timer and playable exterior. Rare sightings are not guaranteed during a QA playthrough.
+Verify with `node tests/marine-schedule.mjs`, `node tests/dive-challenge.mjs`, `node tests/interior-connectivity.mjs`. Browser verified new model loads, no console errors, 10-minute timer of the original marine update and playable exterior. Rare sightings are not guaranteed during a QA playthrough.
+
+Real NOAA hydrophone recordings match the two cetacean species. Calls play at the animal’s position and fade with distance, with a HUD mute control. Audio credits: [NOAA recordings](assets/audio/CREDITS.md).

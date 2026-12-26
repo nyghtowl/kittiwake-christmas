@@ -14,3 +14,6 @@ assert.equal(WHALE_CHANCE,.005);assert.equal(DOLPHIN_CHANCE,.045);assert.ok(dolp
 console.log('PASS: 100,000 seeded dive schedules. Whale ' +(whales/1000).toFixed(3)+'%; mean turtle windows '+(turtles/100000).toFixed(2)+'; 3 pelagic windows.');
 
 console.log('Dolphin pod '+(dolphins/1000).toFixed(3)+'%; nurse shark '+(nurse/1000).toFixed(3)+'%; reef shark '+(reef/1000).toFixed(3)+'% (fictional game schedules).');
+
+for(let i=0;i<10000;i++){const e=createMarineSchedule(rng,1200);assert.equal(e.filter(x=>x.kind==='ray-greeting').length,6);assert.equal(e.filter(x=>x.kind==='pelagic').length,6);assert.ok(e.every(v=>v.at+v.span<1200));assert.ok(e.filter(x=>x.kind==='whale').length<=1&&e.filter(x=>x.kind==='dolphin').length<=1);}
+console.log('PASS: longer exploration schedule bounds and common passes.');

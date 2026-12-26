@@ -1,5 +1,9 @@
 // Arcade game state, not a representation of breathing gas or real dive planning.
-export const AIR_SECONDS = 10 * 60;
+export const AIR_SECONDS = 20 * 60;
+export const CHALLENGE_SECONDS = 10 * 60;
+export const SIMULATED_SECONDS = 60 * 60;
+export const diveDuration=mode=>mode==='challenge'?CHALLENGE_SECONDS:AIR_SECONDS;
+export const simulatedRemaining=state=>state.remaining/state.initial*SIMULATED_SECONDS;
 export const SURFACE_Y = 20.8;
 export function newDive(seconds = AIR_SECONDS) {
  return {remaining: seconds, initial: seconds, status:'active'};
