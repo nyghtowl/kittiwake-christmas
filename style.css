@@ -65,3 +65,16 @@ aside p{font-size:11px;color:#a5c7c9;line-height:1.35}
 .airMeter.low{border-color:#daa558}.airMeter.low strong{color:#ffe2a3}.airMeter.low #airFill{background:#eeb35b}.airMeter.critical{background:#522329e6;border-color:#ef8a83}.airMeter.critical strong{color:#fff0e7}.airMeter.critical #airFill{background:#ff746d}.resultScore{font-weight:800;color:#f3d09c!important}
 @media(max-width:1080px){.hud{flex-wrap:wrap;gap:7px}.airMeter{flex:0 0 108px;padding:6px 8px}.hud .actions{margin-left:auto}}
 @media(max-width:760px),(pointer:coarse){.airMeter{align-self:flex-start;flex:0 0 100px}.airTop strong{font-size:13px}.hud{justify-content:flex-start}.hud .actions{flex-basis:100%;margin-left:0}.hud aside{top:160px}body.clean-view .airMeter{display:block}}
+
+/* Explicit selectable time compression, with a quieter second clock. */
+#simTime{display:block;margin-top:4px;color:#9ebec3;font-size:9px;white-space:nowrap;letter-spacing:.02em}
+.diveMode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 13px;padding:0;border:0;min-width:0}
+.diveMode legend{color:#bed9dc;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:7px}
+.diveMode label{display:flex;align-items:center;gap:7px;padding:9px 8px;background:#102e3b;border:1px solid #42616a;border-radius:9px;cursor:pointer;min-width:0}
+.diveMode label:has(input:checked){border-color:#e1be80;background:#254b50;box-shadow:inset 0 0 0 1px #e1be8055}
+.diveMode input{accent-color:#e1be80;margin:0;flex:none}
+.diveMode strong{display:block;font-size:13px;color:#eef6ef;white-space:nowrap}
+.diveMode label small{display:block;font-size:10px;margin-top:3px;line-height:1.3}
+.intro .secondary{margin-top:8px;background:#173c48;border-color:#6c9096;color:#d9efed}
+.intro section{max-height:95dvh;overflow:auto}
+@media(max-width:400px){.diveMode strong{font-size:11px}.diveMode label small{font-size:9px}.diveMode label{padding:7px 4px;gap:4px}}

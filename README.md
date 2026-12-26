@@ -93,8 +93,11 @@ one shared with the personal website.
 The continuous 44-minute original dive, rather than only the edited highlights, revealed a long main circuit and another forward cabin penetration that ends in the open circular shaft. This release adds distinct lower and upper chambers and separates the forward route and open cylinder from the enclosed air chamber. Use Ship map inside to see the illustrative game route. See [full-interior review](FULL-INTERIOR-REVIEW.md) for timecoded observations and limits; none of the layout is a surveyed navigation map.
 
 ## Arcade air challenge
-Ten minutes to explore, complete the 18 journal and holiday goals, or reach the open-water surface. Expired time ends the dive. Start another dive to reset the clock and discoveries. The enclosed air pocket does not restore arcade time. The game is not a real dive-planning or safety simulator. See [Air challenge](AIR-CHALLENGE.md).
+Choose twenty minutes of real-time exploration (the default) or a ten-minute challenge, each representing a 60-minute simulated dive. Explore, complete the 18 journal and holiday goals, or reach the open-water surface. Expired time ends the dive. Start another dive to reset the clock and discoveries. The enclosed air pocket does not restore arcade time. The game is not a real dive-planning or safety simulator. See [Air challenge](AIR-CHALLENGE.md).
 
 ### Marine-life update
 
-This edition increases the arcade dive limit to 10 minutes and adds animated wildlife and improved exterior rendering. See [Marine life and visual quality](MARINE-LIFE.md) for details and tests.
+This edition offers 20 minutes of exploration or a 10-minute challenge and adds animated wildlife, species-specific spatial sounds, and improved exterior rendering. See [Marine life and visual quality](MARINE-LIFE.md) for details and tests.
+
+## Marine acoustics
+Species-specific humpback whale and bottlenose dolphin hydrophone recordings, credited to [NOAA Fisheries](assets/audio/CREDITS.md), play spatially during rare wildlife encounters. The public game hosts the clips locally; there are no extra external calls during play. Sound can be toggled in the HUD. No music track is included.
