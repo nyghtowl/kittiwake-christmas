@@ -1,4 +1,4 @@
-# Christmas at the Kittiwake — mapped wreck edition
+# Christmas at the Kittiwake — immersive wreck edition
 An original stylized 3D WebGL game, inspired by Nyghtowl's Kittiwake dive footage, with a holiday scavenger hunt. All geometry is independently modeled; there is no footage playback or third-party reference mesh. The live game can optionally send aggregate gameplay analytics to the owner’s self-hosted Umami service; no player account is required. Analytics is disabled in unconfigured local builds.
 
 **[Play Christmas at the Kittiwake](https://nyghtowl.github.io/kittiwake-christmas/)** · [Watch a 9-second gameplay preview (MP4)](https://nyghtowl.github.io/kittiwake-christmas/media/gameplay-preview.mp4)
@@ -6,6 +6,12 @@ An original stylized 3D WebGL game, inspired by Nyghtowl's Kittiwake dive footag
 [![Gameplay preview: ship map, bridge, funnel and a swim through the interior](media/gameplay-preview.gif)](https://nyghtowl.github.io/kittiwake-christmas/)
 
 Explore a real dive site reimagined as a festive underwater world. Find wreck landmarks, hidden wildlife, and missing ornaments without a fixed route.
+
+### Immersive update
+This holiday update uses original Blender-authored glTF meshes and animated models, physically based materials, a tilted interior with distinct light and dark compartments, and upgraded scuba diver, octopus, fish, ray, winch and tree geometry. The separate air chamber remains an artistic interpretation of the source dive. Premium desktop rendering adds ambient occlusion, bloom and soft underwater light; Basic mode retains direct WebGL rendering. The original holiday discoveries and game controls remain.
+
+Use **Quality** to cycle Auto / High / Basic; **Clean view** (H) hides the journal and markers. **Photo** saves an image of the rendered game. To explore the interior quickly, choose **Ship map → Dive at Aft deck**, approach its hatch, enter, and swim through the lightwell and dark machinery passage. The earlier preview images below show the mapped edition. Blender generation scripts are included in [blender/](blender/README.md); the browser loads the generated models in models/.
+
 
 ### A look below the surface
 
@@ -55,7 +61,7 @@ flowchart TD
 
 </details>
 
-- **Rendering:** Three.js creates meshes, materials, lights, a camera, and animated underwater elements. WebGL rasterizes the scene on the device.
+- **Rendering:** Three.js loads original Blender-exported glTF meshes and animations and creates browser-rendered lights, materials, effects and the camera. WebGL rasterizes the scene on the device.
 - **World and gameplay:** `game.js` contains geometry, movement and collision checks, hatch transitions, animation, discovery logic, and the dive/holiday journal. The UI is ordinary HTML/CSS. Progress is held in memory during each session.
 - **Assets and hosting:** `assets/` contains the material JPEGs and bump textures; `vendor/` contains Three.js. GitHub Pages hosts the static files. No server, database, API key, live AI inference, or account is needed to play.
 

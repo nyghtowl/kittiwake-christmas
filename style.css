@@ -9,3 +9,51 @@
 
 .mapStops{position:fixed;bottom:72px;left:50%;transform:translateX(-50%);display:flex;gap:7px;background:#143e55b8;padding:8px;border-radius:18px;z-index:10;box-shadow:0 4px 20px #082e4b33}.mapStop{font-size:12px;white-space:nowrap;padding:8px 12px}
 @media(max-width:700px),(pointer:coarse){.mapStops{bottom:178px;flex-wrap:wrap;width:max-content;max-width:81vw;justify-content:center}.mapStop{font-size:11px;padding:8px 10px}}
+
+/* An optional clean view leaves essential controls accessible. */
+body.clean-view #goals,body.clean-view #markerLayer,body.clean-view #depth,body.clean-view #status{display:none!important;}
+body.clean-view .bottom span{display:none;}
+body.clean-view canvas{filter:none;}
+@media(max-width:700px){#cleanView{font-size:10px;padding:7px 8px}}
+
+/* HUD remains readable on small screens; actions wrap instead of clipping. */
+@media(max-width:760px),(pointer:coarse){.hud .actions{flex-wrap:wrap;max-width:100%;justify-content:center}.hud{align-items:flex-start}.hud .actions button{font-size:11px;padding:7px 8px}aside{top:145px;max-height:39vh}body.clean-view .hud .pill{display:none}body.clean-view .hud .brand{min-width:110px}}
+
+/* Cinematic interface: field-instrument glass, restrained holiday accents. */
+:root{--cream:#e7f4f2;--ink:#d5eeeb;--gold:#efba64;--green:#59b5ad;color:#e7f4f2;font-family:"Avenir Next",system-ui,sans-serif}
+.hud{top:14px;left:15px;right:15px;gap:12px}
+.brand,.pill,.actions,aside,.depth,.mapStops{background:rgba(8,26,33,.80);border:1px solid rgba(156,212,214,.16);box-shadow:0 6px 26px rgba(0,9,17,.26);backdrop-filter:blur(10px);color:#d9f0ed}
+.brand{border-radius:12px;min-width:155px;padding:9px 13px}.brand strong{font-size:21px;font-weight:700;letter-spacing:.05em}.brand small{color:#9ec3c9;font-size:10px}
+.hud .brand .badge{color:#e2af65;font-size:9px;letter-spacing:.14em}
+.pill{border-radius:11px;padding:10px 14px;font-size:12px}.giftcount{border-left-color:#44747c}
+.actions{border-radius:12px;padding:4px;gap:4px}
+button{background:rgba(12,34,43,.92);border:1px solid #57838b50;color:#d9edeb;box-shadow:none;border-radius:8px;font-size:12px;font-weight:650;transition:background .16s,border-color .16s,color .16s}
+button:hover{background:#25525c;border-color:#8ec5c899;filter:none}
+button.active,.actions button.active,#zone.active{background:#225d62;border-color:#6bbdb4;color:#fff7d1}
+.actions button{padding:9px 10px}
+aside{top:95px;left:15px;width:218px;padding:13px;border-radius:12px}
+aside h2{font-size:13px;text-transform:uppercase;letter-spacing:.16em;font-weight:700;color:#aadbdc}
+aside p{font-size:11px;color:#a5c7c9;line-height:1.35}
+.goal{background:#193743;border:1px solid #6ca9af20;color:#d9edeb;font-size:11px;padding:7px 9px;border-radius:7px;margin:4px 0}.goal .icon{color:#edbd73}.goal.found{background:#214640;color:#bff6dc}
+.journalTabs button{background:#1a3a43;color:#a9cbcc;border:1px solid #6ca9af33;font-size:11px;padding:6px 10px}.journalTabs button.selected{background:#2c6267;color:#e4f6f1}
+.hintline{color:#8fc5ca;font-size:10px;line-height:1.35}
+.depth{border-radius:10px;color:#cce9e8;padding:10px 14px}
+.depth strong{color:#e3f6f3;font-size:22px;font-variant-numeric:tabular-nums}.depth small{color:#9ecbc8}.depth.warn{border-color:#e4ad66}.depth.warn small{color:#ffd2a2}
+.bottom{left:15px;right:15px;bottom:15px}.bottom span{color:#bad1d3;background:#102b36b7;border-radius:9px;border:1px solid #8fc1c327;font-weight:500;font-size:11px;box-shadow:none}
+#status{background:#0a2632e8;border:1px solid #5e9fa758;color:#d1e7e8;border-radius:8px}
+.pin{border-color:#90c0cc66;background:#163c49cc;color:#efd5a0;box-shadow:0 3px 9px #08151e77}.portalPin{background:#236e74dd;border-color:#b5ebe8;color:#effdfb}
+.intro{background:radial-gradient(ellipse at 40% 45%,#0a35434a,#061922db 83%)}
+.intro section{width:min(520px,90vw);background:linear-gradient(145deg,#0e2835ec,#10242de9);color:#d6efec;border:1px solid #8bcad34d;box-shadow:0 24px 70px #0007;border-radius:20px;padding:34px 39px}
+.intro .badge{color:#efba64;letter-spacing:.24em}.intro h1{font-family:Georgia,serif;font-weight:400;color:#eaf7f3;line-height:1.06;font-size:clamp(42px,5vw,63px)}.intro h1 em{color:#b6e9df;font-style:italic}.intro p{color:#b9d9d9;font-size:14px;line-height:1.58}
+.intro .chips span{background:#163c47;border:1px solid #8ac9c42c;color:#bfe8de;border-radius:7px}
+.intro button{background:#d7b37a;color:#152e32;font-size:15px;border:1px solid #f2d7a8;font-weight:800}
+.intro small{color:#87b4bb}.intro a{color:#e5b975}
+#cleanView{color:#e6cc97}
+@media(max-width:760px),(pointer:coarse){
+ .hud{top:8px;left:8px;right:8px;gap:6px;flex-wrap:wrap;justify-content:space-between}.brand{min-width:118px;padding:7px 9px}.brand strong{font-size:17px}.brand small{font-size:9px}.pill{font-size:10px;padding:7px}
+ .hud .actions{width:100%;max-width:100%;flex-wrap:wrap;justify-content:center;gap:3px;padding:3px}.hud .actions button{font-size:10px;padding:6px 7px;border-radius:6px}
+ aside{top:137px;left:8px;width:146px;padding:9px}.goal{font-size:10px;padding:6px 5px}
+ .intro section{padding:22px}.intro h1{font-size:43px}.intro p{font-size:13px;line-height:1.42}
+ .touch #joy{background:#11384290;border-color:#8ec5c578}.touch #knob{background:#add6d5aa}
+ #cleanView{font-size:10px}.bottom button{font-size:11px;padding:10px 9px}
+}

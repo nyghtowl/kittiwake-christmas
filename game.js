@@ -1,13 +1,35 @@
 import * as T from './vendor/three.module.min.js';
+import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+import { EffectComposer } from './vendor/postprocessing/EffectComposer.js';
+import { RenderPass } from './vendor/postprocessing/RenderPass.js';
+import { SSAOPass } from './vendor/postprocessing/SSAOPass.js';
+import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from './vendor/postprocessing/ShaderPass.js';
+import { OutputPass } from './vendor/postprocessing/OutputPass.js';
+const assetLoader=new GLTFLoader();
+let blendHold=null,blendHoldHigh=[],blendMixers=[];
 // Analytics loads separately so a blocked or failed analytics.js can never stop the game.
 let analyticsEvent=()=>{},playingTick=()=>{};import('./analytics.js').then(m=>{analyticsEvent=n=>{try{m.event(n)}catch(_){}};playingTick=(t,p)=>{try{m.playingTick(t,p)}catch(_){}}}).catch(()=>{});
 const $=id=>document.getElementById(id), V=(x,y,z)=>new T.Vector3(x,y,z), canvas=$('world');
 const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 const cameraBlockers=[];const cameraRay=new T.Raycaster();const scene=new T.Scene(); scene.background=new T.Color(0x287d9b);scene.fog=new T.FogExp2(0x247b94,.029);
 const cam=new T.PerspectiveCamera(56,1,.08,220),ship=new T.Group();scene.add(ship);
+// Optional desktop rendering pipeline. Direct WebGL remains the mobile/basic fallback.
+const composer=new EffectComposer(renderer);
+const mainPass=new RenderPass(scene,cam);composer.addPass(mainPass);
+const aoPass=new SSAOPass(scene,cam,innerWidth,innerHeight,16);
+aoPass.kernelRadius=10;aoPass.minDistance=.0015;aoPass.maxDistance=.08;composer.addPass(aoPass);
+const bloomPass=new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.38,.38,.95);composer.addPass(bloomPass);
+const gradePass=new ShaderPass({uniforms:{tDiffuse:{value:null},grade:{value:0.0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;uniform float grade;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-smoothstep(.28,.82,length((vUv-.5)*vec2(1.15,.95)));vec3 tint=mix(vec3(.97,1.01,1.03),vec3(1.02,1.035,1.025),grade);c.rgb*=tint*mix(.77,1.,v);gl_FragColor=c;}'});
+composer.addPass(gradePass);composer.addPass(new OutputPass());let premiumGraphics=false;
+function renderDive(dt=0){if(premiumGraphics){aoPass.enabled=zone==='hold'&&first;gradePass.uniforms.grade.value=zone==='hold'?1.:0.;aoPass.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(cam.projectionMatrix);aoPass.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(cam.projectionMatrixInverse);composer.render(dt);}else renderer.render(scene,cam);}
+
 const loader=new T.TextureLoader();
 function tex(file,x=1,y=1,color=true){let t=loader.load('./assets/'+file+'.jpg'); t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;t.wrapS=t.wrapT=T.MirroredRepeatWrapping;t.repeat.set(x,y);t.anisotropy=4;return t}
+const pbrCache=new Map();
+function pbrTex(kind,role){let key=kind+'-'+role;if(!pbrCache.has(key)){let t=loader.load('./assets/pbr/'+key+'.png');t.colorSpace=role==='albedo'?T.SRGBColorSpace:T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;pbrCache.set(key,t);}return pbrCache.get(key);}
+function applyPBR(m,kind,tint=0xffffff){m.map=pbrTex(kind,'albedo');m.color.setHex(tint);m.bumpMap=null;m.normalMap=pbrTex(kind,'normal');m.normalScale.set(.75,.75);m.roughnessMap=pbrTex(kind,'roughness');m.roughness=.93;m.metalness=kind==='deck'?.06:.20;m.needsUpdate=true;return m;}
 function mat(c,map=null,bump=null,scale=.09){return new T.MeshStandardMaterial({color:c,map,roughness:.95,metalness:.02,bumpMap:bump,bumpScale:scale,side:T.DoubleSide})}
 const deckMat=mat(0xe0ddd0,tex('deck-atlas'),tex('deck-atlas-bump',1,1,false),.12);
 const metal=mat(0x8e9d87,tex('aged-steel',1.6,1.6),tex('aged-steel-bump',1.6,1.6,false),.13);
@@ -15,7 +37,7 @@ const hull=mat(0xa7b2a8,tex('hull',2,1),tex('hull-bump',2,1,false),.13);
 const seam=mat(0x5d6357),rim=mat(0x97a08a,tex('deck',1,1),tex('deck-bump',1,1,false),.08),dark=mat(0x173437),rust=mat(0x785a43,tex('aged-steel',1,1),tex('aged-steel-bump',1,1,false)),rubber=mat(0x233e47);
 const sand=mat(0xc5d6bb,tex('sand',14,14),tex('sand-bump',14,14,false),.10),reef=mat(0x698d72,tex('reef',1,1),tex('reef-bump',1,1,false),.25);
 const hemi=new T.HemisphereLight(0xb7effa,0x477b69,3.2),sun=new T.DirectionalLight(0xbbe9e7,3.1);sun.position.set(-13,25,15);scene.add(hemi,sun);
-const spot=new T.SpotLight(0xbcefff,45,16,.44,.8,1.2);scene.add(spot,spot.target);
+const spot=new T.SpotLight(0xbcefff,45,16,.36,.72,1.8);scene.add(spot,spot.target);spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);spot.shadow.camera.near=.16;spot.shadow.camera.far=16;spot.shadow.bias=-.00015;spot.shadow.normalBias=.025;spot.shadow.radius=3;
 function obj(g,m,p=V(0,0,0),parent=ship){let o=new T.Mesh(g,m);o.position.copy(p);parent.add(o);return o}
 function box(w,h,d,x,y,z,m=metal,parent=ship){return obj(new T.BoxGeometry(w,h,d),m,V(x,y,z),parent)}
 function cylinder(a,b,h,x,y,z,m=metal,parent=ship,n=14){return obj(new T.CylinderGeometry(a,b,h,n),m,V(x,y,z),parent)}
@@ -93,6 +115,12 @@ for(let j=0;j<3;j++){let x=-.69+j*.69;let barrel=cylinder(.35,.35,.59,x,.43,0,me
 pipe([-1.2,.43,0],[1.4,.43,0],.1,rust,winch);
 function wheel(x,y,z,parent){let t=obj(new T.TorusGeometry(.25,.035,7,22),rim,V(x,y,z),parent);t.rotation.x=-.3;for(let n=0;n<4;n++){let a=n*Math.PI/2;pipe([x,y,z],[x+.23*Math.cos(a),y+.23*Math.sin(a),z],.025,rim,parent)}pipe([x,y-.28,z],[x,.12,z],.06,rust,parent)}
 wheel(1.11,.73,.51,winch);wheel(.45,.7,.54,winch);
+assetLoader.load('./models/winch.glb',data=>{
+ const old=[...winch.children];for(const child of old)child.visible=false;
+ winch.add(data.scene);data.scene.traverse(o=>{if(o.isMesh){const n=o.material.name||'';applyPBR(o.material,'steel',n.includes('oxide')?0xbb997b:n.includes('cable')?0x63746f:0xd4e0d7);o.receiveShadow=true;}});
+ console.info('Detailed Blender deck winch loaded');
+},undefined,e=>console.warn('Winch fallback',e));
+
 // Near pair of large mooring bitts plus taller far capstan.
 function bitt(x,z,r=.23,h=.43){cylinder(r*.72,r*.93,h,x,h/2,z,metal);cylinder(r,r,.09,x,h+.02,z,rim)}
 bitt(1.36,2.04,.29,.42);bitt(2.23,2.0,.24,.37);bitt(.34,-3.55,.17,.58);bitt(.74,-3.7,.17,.58);
@@ -197,7 +225,7 @@ const bellX=9.8,bellZ=hullCenter(bellX)+4.20,bellR=1.42,bellH=5.15,bellY=.12;
 const bellGroup=new T.Group();ship.add(bellGroup);bellGroup.position.set(bellX,bellY,bellZ);
 const bellShell=new T.Group();bellGroup.add(bellShell);
 const bellSteel=mat(0xe6dfc1,tex('deck',2,2),tex('deck-bump',2,2,false),.12);bellSteel.side=T.FrontSide;bellSteel.emissive.set(0x47594b);bellSteel.emissiveIntensity=.14;
-const bellInner=mat(0x7b8a78,tex('aged-steel',2,2),tex('aged-steel-bump',2,2,false),.14);const bellWallInside=bellInner.clone();bellWallInside.side=T.BackSide;
+const bellInner=mat(0x7b8a78,tex('aged-steel',2,2),tex('aged-steel-bump',2,2,false),.14);const bellWallInside=bellInner.clone();bellWallInside.side=T.BackSide;applyPBR(bellWallInside,'steel',0xb6c5bb);
 function bellBand(y0,y1,openDoor=false){let v=[],uv=[],ix=[],n=72;for(let i=0;i<n;i++){let a=i/n*Math.PI*2,b=(i+1)/n*Math.PI*2,mid=(a+b)/2;
  if(openDoor&&Math.abs(mid-Math.PI/2)<.60)continue;
  let k=v.length/3;for(let [ang,y] of [[a,y0],[b,y0],[b,y1],[a,y1]]){v.push(bellR*Math.cos(ang),y,bellR*Math.sin(ang));uv.push(ang/(Math.PI*2),y/bellH)}ix.push(k,k+2,k+1,k,k+3,k+2)
@@ -217,8 +245,8 @@ let lowerPortDark=obj(new T.CircleGeometry(.23,28),dark,V(.25,.60,1.43),bellShel
 // Recessed cyan porthole on the upper curved wall, also visible inside.
 let bellPortFrame=obj(new T.TorusGeometry(.28,.065,10,32),rim,V(-.72,3.92,-1.23),bellShell);bellPortFrame.rotation.y=.53;
 let bellPort=obj(new T.CircleGeometry(.23,32),new T.MeshBasicMaterial({color:0x43d7ef,side:T.DoubleSide}),V(-.70,3.92,-1.19),bellGroup);bellPort.rotation.y=.53;
-let bellLamp=new T.PointLight(0x5bddef,15,6,1.5);bellLamp.position.set(-.64,3.9,-1.10);bellGroup.add(bellLamp);
-let bellDoorLight=new T.PointLight(0x64d9e7,22,7,1.6);bellDoorLight.position.set(0,1.9,1.15);bellGroup.add(bellDoorLight);
+let bellLamp=new T.PointLight(0x5bddef,7,6,1.5);bellLamp.position.set(-.64,3.9,-1.10);bellGroup.add(bellLamp);
+let bellDoorLight=new T.PointLight(0x64d9e7,14,7,1.6);bellDoorLight.position.set(0,1.9,1.15);bellGroup.add(bellDoorLight);
 // Align fitted deck orientation with a world-space horizontal seabed.
 const upLocal=V(-.23239049,.60956531,-.75790817).normalize();ship.quaternion.setFromUnitVectors(upLocal,V(0,1,0));ship.position.set(0,6.35,0);ship.updateMatrixWorld(true);
 const wpos=(x,y,z)=>ship.localToWorld(V(x,y,z));const lpos=p=>ship.worldToLocal(p.clone());
@@ -232,7 +260,7 @@ const bellExit=bellPos(0,1.95,1.78),bellInside=bellPos(0,1.95,.68),bellWaterY=be
 const bellSurfacePts=[];for(let i=0;i<72;i++){let a=i/72*Math.PI*2,x=bellR*.96*Math.cos(a),z=bellR*.96*Math.sin(a),y=(bellWaterY-bellPos(0,0,0).y-upLocal.x*x-upLocal.z*z)/upLocal.y;bellSurfacePts.push([x,y,z])}
 let bellSurfaceGeo=new T.BufferGeometry(),bv=[0,3.4,0],bu=[.5,.5],bi=[];for(let [x,y,z] of bellSurfacePts){bv.push(x,y,z);bu.push(x/(bellR*2)+.5,z/(bellR*2)+.5)}for(let i=0;i<72;i++)bi.push(0,i+1,(i+1)%72+1);bellSurfaceGeo.setAttribute('position',new T.Float32BufferAttribute(bv,3));bellSurfaceGeo.setAttribute('uv',new T.Float32BufferAttribute(bu,2));bellSurfaceGeo.setIndex(bi);bellSurfaceGeo.computeVertexNormals();
 
-let plane=obj(new T.PlaneGeometry(280,220,30,24),sand,V(0,-.1,0),scene);plane.rotation.x=-Math.PI/2;
+let plane=obj(new T.PlaneGeometry(280,220,30,24),sand,V(0,-.1,0),scene);plane.rotation.x=-Math.PI/2;{let pts=plane.geometry.attributes.position;for(let i=0;i<pts.count;i++){const x=pts.getX(i),z=pts.getY(i);pts.setZ(i,.048*Math.sin(x*.38+Math.sin(z*.45)*1.6)+.030*Math.sin(z*.51+x*.17));}pts.needsUpdate=true;plane.geometry.computeVertexNormals();}
 for(let i=0;i<53;i++){let x=(rand()-.5)*120,z=(rand()-.5)*80;if(Math.abs(z)<16&&x>-60&&x<27)continue;let r=.5+rand()*2.0,s=sphere(r,x,r*.32,z,reef,scene,1);s.scale.set(1.5,.58,1.1);s.rotation.set(rand(),rand()*6,rand())}
 
 // Rocky reef rising close beside the wreck, as visible in the contemporary mapped scene.
@@ -247,10 +275,32 @@ for(const [x,z] of [[-10,3],[-11,1],[-9.9,4.7],[9.6,6.7],[9.2,5.7],[10.4,4.4],[-
  fans.push({fan,phase:rand()*6});
 }
  // Water caustics are actual animated shader bands, not video playback.
-let waterUniform={time:{value:0}};let caustic=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:waterUniform,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v; uniform float time;void main(){vec2 p=v*42.;float a=sin(p.x+sin(p.y*.68+time*.66)*2.);float b=sin(p.y*.8+sin(p.x*.61-time*.53)*1.8);float h=pow(1.-min(1.,abs((a+b)*.5)),16.);gl_FragColor=vec4(.2,.7,.64,h*.11);}'});let floorfx=obj(new T.PlaneGeometry(230,180),caustic,V(0,.01,0),scene);floorfx.rotation.x=-Math.PI/2;
-const bellWaterMat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:waterUniform,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v;uniform float time;void main(){float a=sin(v.x*32.+sin(v.y*21.+time*1.5)*2.+time*2.);float b=sin(v.y*28.+sin(v.x*19.-time)*2.);float h=pow(1.-abs((a+b)*.5),8.);gl_FragColor=vec4(.04+.38*h,.52+.42*h,.67+.33*h,.35+.28*h);}'});
+const marineUniform={clock:{value:0},center:{value:V(0,0,0)},look:{value:V(0,0,-1)},torch:{value:1},radius:{value:20},pixel:{value:Math.min(devicePixelRatio,1.65)}};
+const marineGeometry=new T.BufferGeometry(),marinePositions=[],marineSizes=[];
+for(let i=0;i<860;i++){marinePositions.push((rand()-.5)*20,(rand()-.5)*20,(rand()-.5)*20);marineSizes.push(.5+rand()*1.5);}
+marineGeometry.setAttribute('position',new T.Float32BufferAttribute(marinePositions,3));marineGeometry.setAttribute('size',new T.Float32BufferAttribute(marineSizes,1));
+const marineMat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:marineUniform,vertexShader:
+'attribute float size; uniform float clock;uniform vec3 center,look; uniform float torch,radius,pixel; varying float alpha;void main(){vec3 p=position+vec3(.09*clock,.06*clock,.04*clock);p=mod(p-center+radius*.5,radius)-radius*.5+center;vec3 delta=p-center;float d=length(delta);float lit=pow(max(0.,dot(normalize(delta+vec3(.0001)),look)),18.)*torch;vec4 mv=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(size*5.0/max(.4,-mv.z),.55,4.)*pixel;alpha=(.20+.44*lit)*smoothstep(.22,1.0,d)*(1.-smoothstep(6.,10.,d));}',fragmentShader:
+'varying float alpha;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(.61,.83,.83,alpha*(1.-smoothstep(.05,.5,r)));}'});
+const marineSnow=new T.Points(marineGeometry,marineMat);marineSnow.frustumCulled=false;scene.add(marineSnow);
+let waterUniform={time:{value:0}};
+const waveSurfaceMat=new T.ShaderMaterial({side:T.DoubleSide,transparent:true,depthWrite:false,uniforms:waterUniform,
+vertexShader:'varying vec3 w;uniform float time;void main(){vec3 p=position;p.z+=.10*sin(p.x*.25+time*.8)+.07*sin(p.y*.37-time*.7);w=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
+fragmentShader:'uniform float time; varying vec3 w;void main(){float a=sin(.80*w.x+sin(w.z*.9+time*.8)*1.6+time*.25);float b=sin(.96*w.z+sin(w.x*.66-time*.6)*1.7);float c=pow(1.-abs((a+b)*.5),10.);float s=exp(-.0025*dot(w.xz-vec2(-13.,15.),w.xz-vec2(-13.,15.)));vec3 color=mix(vec3(.025,.24,.32),vec3(.15,.57,.64),.24+s*.48);color+=vec3(.22,.53,.57)*c*.45;gl_FragColor=vec4(color,.77);}'});
+const waveSurface=obj(new T.PlaneGeometry(210,180,50,44),waveSurfaceMat,V(0,20.8,0),scene);waveSurface.rotation.x=-Math.PI/2;
+function addCaustics(m){m.onBeforeCompile=shader=>{
+  shader.uniforms.diveClock=waterUniform.time;
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vDiveWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvDiveWorld=(modelMatrix*vec4(transformed,1.0)).xyz;');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float diveClock; varying vec3 vDiveWorld;').replace('#include <color_fragment>','#include <color_fragment>\nfloat p1=sin(vDiveWorld.x*1.8+sin(vDiveWorld.z*2.2+diveClock*.6)*1.7);float p2=sin(vDiveWorld.z*2.0+sin(vDiveWorld.x*1.5-diveClock*.5)*1.6);float glow=pow(1.-abs((p1+p2)*.5),12.) * smoothstep(0.,18.,vDiveWorld.y+5.);diffuseColor.rgb*=1.+glow*.30;');
+ };m.customProgramCacheKey=()=> 'wreck_underwater_caustic_v1';m.needsUpdate=true;
+}
+for(const m of [deckMat,metal,hull,rim,sand])addCaustics(m);
+let caustic=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:waterUniform,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v; uniform float time;void main(){vec2 p=v*42.;float a=sin(p.x+sin(p.y*.68+time*.66)*2.);float b=sin(p.y*.8+sin(p.x*.61-time*.53)*1.8);float h=pow(1.-min(1.,abs((a+b)*.5)),16.);gl_FragColor=vec4(.2,.7,.64,h*.11);}'});let floorfx=obj(new T.PlaneGeometry(230,180),caustic,V(0,.01,0),scene);floorfx.rotation.x=-Math.PI/2;
+const bellWaterMat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:waterUniform,
+vertexShader:'varying vec2 v;varying vec3 w;void main(){v=uv;w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:'varying vec2 v;varying vec3 w;uniform float time;void main(){vec2 p=w.xz;float a=p.x*12.+p.y*5.+time*1.6;float b=p.y*14.-p.x*4.+time*1.27;float c=p.x*25.+p.y*21.-time*2.3;float d=p.x*40.-p.y*32.+time*3.1;vec3 n=normalize(vec3(.15*cos(a)+.09*cos(b)+.027*cos(c)+.020*cos(d),1.,.07*cos(a)+.16*cos(b)+.022*cos(c)-.025*cos(d)));vec3 eye=normalize(cameraPosition-w);float fresnel=pow(1.-abs(dot(n,eye)),3.);vec3 r=reflect(-normalize(vec3(.28,.88,.39)),n);float glint=pow(max(0.,dot(r,eye)),28.);float wav=.5+.5*sin(a+sin(b)*.7);float shine=smoothstep(.80,.99,wav)*.17;vec3 col=mix(vec3(.006,.065,.075),vec3(.08,.40,.53),.28+fresnel*.54);col+=vec3(.32,.74,.84)*(glint*.85+shine);gl_FragColor=vec4(col,.47+.32*fresnel+.17*glint);}'});
 const bellWater=obj(bellSurfaceGeo,bellWaterMat,V(0,0,0),bellGroup);
-const bellWaterline=tube([...bellSurfacePts,bellSurfacePts[0]],.022,new T.MeshBasicMaterial({color:0x37d5db,transparent:true,opacity:.58}),bellGroup);
+const bellWaterline=tube([...bellSurfacePts,bellSurfacePts[0]],.012,new T.MeshBasicMaterial({color:0x37d5db,transparent:true,opacity:.16}),bellGroup);
 
 // Soft sun rays in the water.
 let beamMat=new T.MeshBasicMaterial({color:0xbceefa,transparent:true,opacity:.018,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
@@ -259,7 +309,7 @@ for(let i=0;i<6;i++){let o=obj(new T.ConeGeometry(2.7+rand()*2,22,12,1,true),bea
 // INTERIOR HOLD · reconstructed as a second playable vignette from Inside 20–33 s:
 // curved transverse ribs, square openings of bright blue water, dark steel and two bays.
 // Transition deliberately stands in for the unverified exact route between footage cuts.
-const hold=new T.Group();hold.position.set(220,3,0);scene.add(hold);
+const hold=new T.Group();hold.position.set(220,3,0);hold.rotation.z=-.68;scene.add(hold);hold.updateMatrixWorld(true);
 const holdMat=mat(0x516a69,tex('aged-steel',2,2),tex('aged-steel-bump',2,2,false),.12),holdFloor=mat(0x83928a,tex('deck',2,2),tex('deck-bump',2,2,false),.08),holdRib=mat(0x7d9b83,tex('hull',2,1),tex('hull-bump',2,1,false),.12);
 box(9,.16,39,0,-.12,12,holdFloor,hold);
 const roofParts=new T.Group();hold.add(roofParts);const wallsUpper=new T.Group();hold.add(wallsUpper);
@@ -286,35 +336,51 @@ for(let z of [-7.36,.16,8.1,17.0,25.5,31.45]){for(let x of [-3.15,3.15]){box(2.5
 for(let z of [-4.7,3.2,10.5,19.0])for(let j=0;j<3;j++){let o=cylinder(.19,.19,1.7,-3.45+j*.42,.32,z,rust,hold,12);o.rotation.x=Math.PI/2}
 // Turquoise water seen through the openings; the blue patches align behind the physical steel cutouts.
 for(let side of [-1,1]){let m=new T.MeshBasicMaterial({color:0x397c9a,side:T.DoubleSide});for(let z of [-6,-3,0,3,6,9,12,15,18,21,24,27,30]){let o=obj(new T.PlaneGeometry(1.35,1.85),m,V(side*4.57,1.65,z),hold);o.rotation.y=Math.PI/2;wallsUpper.add(o);}}
+// Blender-exported replacement shell with overhead openings and real depth.
+const fallbackHoldPieces=[...hold.children.filter(o=>o!==roofParts&&o!==wallsUpper),...roofParts.children,...wallsUpper.children];
+assetLoader.load('./models/hold-interior-runtime.glb',data=>{
+  blendHold=data.scene;blendHold.name='Blender hold';hold.add(blendHold);
+  blendHold.traverse(o=>{if(o.name.startsWith('HIGH_'))blendHoldHigh.push(o);if(o.isMesh){const m=o.material;m.side=T.DoubleSide;o.castShadow=true;o.receiveShadow=true;const name=m.name||'';if(name.includes('Corroded')||name.includes('Oxide')||name.includes('Thick welded')||name.includes('Sediment'))applyPBR(m,name.includes('Sediment')?'deck':'steel',name.includes('Oxide')?0xb89b86:name.includes('Thick')?0xb4c2be:0xffffff);if(name.includes('Water beyond')){m.emissive.setHex(0x60bfff);m.emissiveIntensity=1.7;}}});
+  for(const o of fallbackHoldPieces)o.removeFromParent();
+  console.info('Blender hold loaded',blendHoldHigh.length);
+},undefined,e=>console.warn('Blender hold unavailable; retaining original model',e));
+let entryDetailLoaded=false;
+assetLoader.load('./models/entry-details.glb',data=>{
+ hold.add(data.scene);
+ data.scene.traverse(o=>{if(o.name.startsWith('HIGH_'))blendHoldHigh.push(o);if(o.isMesh){o.castShadow=true;o.receiveShadow=true;applyPBR(o.material,o.material.name.includes('Sediment')?'deck':'steel',o.material.name.includes('Oxide')?0xc9ad91:0xffffff);}});
+ entryDetailLoaded=true;console.info('Footage-inspired entry details loaded');
+},undefined,e=>console.warn('Entry detail fallback',e));
+
  // light through cutouts
-for(let [x,z] of [[-4.1,-3.1],[4.1,3.1],[-4.1,6.0],[4.1,11.5],[-4.1,15],[4.1,21.6],[-4.1,28.5]]){let m=new T.MeshBasicMaterial({color:0x62d5ed,transparent:true,opacity:.067,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});let b=obj(new T.ConeGeometry(1.4,5,16,1,true),m,V(x*.62,2.1,z),hold);b.rotation.z=x<0?-1.25:1.25;let light=new T.PointLight(0x74d8e9,13,8,1.6);light.position.set(x,2.3,z);hold.add(light)}
-const holdLight=new T.PointLight(0x97e5ed,21,12,1.5);holdLight.position.set(0,3.2,.4);hold.add(holdLight);
+for(let [x,z] of [[-4.1,-3.1],[4.1,3.1],[-4.1,6.0],[4.1,11.5],[-4.1,15],[4.1,21.6],[-4.1,28.5]]){let m=new T.MeshBasicMaterial({color:0x62d5ed,transparent:true,opacity:.026,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});let b=obj(new T.ConeGeometry(1.4,5,16,1,true),m,V(x*.62,2.1,z),hold);b.rotation.z=x<0?-1.25:1.25;let light=new T.PointLight(0x74d8e9,13,8,1.6);light.position.set(x,2.3,z);hold.add(light)}
+applyPBR(holdMat,'steel');applyPBR(holdFloor,'deck');applyPBR(holdRib,'steel',0xc0c9bb);const shaftUniform={clock:waterUniform.time};
+const shaftMat=new T.ShaderMaterial({uniforms:shaftUniform,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+vertexShader:'varying vec2 vUv; varying vec3 vN,vEye;void main(){vUv=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vEye=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
+fragmentShader:'uniform float clock;varying vec2 vUv;varying vec3 vN,vEye;void main(){float edge=pow(abs(dot(normalize(vN),normalize(vEye))),.6);float h=smoothstep(0.,.19,vUv.y)*(1.-smoothstep(.82,1.,vUv.y));float motion=.78+.22*sin(vUv.x*26.+clock*.45+vUv.y*6.);gl_FragColor=vec4(.18,.68,.89,.09*edge*h*motion);}'});
+const skyShafts=[];for(const z of [-6,5.3,9,27]){
+ const shaft=obj(new T.ConeGeometry(1.50,3.85,32,1,true),shaftMat,V(0,2.02,z),hold);
+ shaft.rotation.z=.12;skyShafts.push(shaft);
+ const lamp=new T.SpotLight(0x69d6ff,z===9?10:36,8,.38,.86,1.2);hold.add(lamp,lamp.target);lamp.position.set(0,4.78,z);lamp.target.position.set(-.6,.15,z+.3);
+}
+const holdLight=new T.PointLight(0x97e5ed,9,10,1.5);holdLight.position.set(0,3.2,.4);hold.add(holdLight);
 const interiorFill=new T.HemisphereLight(0xd0f0f1,0x6e8d83,2.5);scene.add(interiorFill);
-for(let z of [10,18,27]){let light=new T.PointLight(0x9cebf1,20,11,1.6);light.position.set(0,3.0,z);hold.add(light)}
+for(let z of [10,18,27]){let light=new T.PointLight(0x9cebf1,z===18?2:9,9,1.6);light.position.set(0,3.0,z);hold.add(light)}
 // Original playable machinery bay: curved pipes, engine blocks and gauges.
 for(let side of [-1,1]){let x=side*2.75;box(1.9,.30,4.8,x,.17,13,holdRib,hold);box(1.55,1.0,3.3,x,.82,13.0,metal,hold);
  for(let j=0;j<4;j++){let zz=11.85+j*.73;cylinder(.36,.42,.72,x,1.56,zz,rust,hold,16);cylinder(.42,.42,.09,x,1.97,zz,rim,hold,16);pipe([x-side*.07,1.9,zz],[side*3.8,2.55,zz],.09,rust,hold)}
  tube([[x,1.3,10],[x,2.4,10.6],[x,2.5,15.2],[side*3.5,1.4,15.6]],.15,holdRib,hold);
  for(let j=0;j<3;j++){let zz=19.2+j*.75;let tank=cylinder(.50,.50,2.3,side*3.1,1.2,zz,holdRib,hold,20);cylinder(.16,.18,.15,side*3.1,2.43,zz,rust,hold)}
 }
-for(let z of [10,15.6,19.0,24.5]){let y=2.1;pipe([-4.2,y,z],[4.2,y,z],.085,rust,roofParts)}
+for(let z of [10,15.6,19.0,24.5]){let y=3.18;pipe([-4.2,y,z],[4.2,y,z],.085,rust,roofParts)}
 let gauge=new T.Group();hold.add(gauge);gauge.position.set(2.75,1.45,13.0);let face=cylinder(.29,.29,.095,0,0,0,rim,gauge,20);face.rotation.x=Math.PI/2;let bezel=obj(new T.TorusGeometry(.29,.035,8,22),rim,V(0,0,.05),gauge);pipe([0,0,.06],[.16,.11,.06],.025,dark,gauge);
-// Air-pocket vignette evokes the recorded dark walls, circular turquoise light and waterline.
-// The water is animated; this is a fictional room, NOT evidence of breathable air.
-let endShape=new T.Shape();endShape.moveTo(-2.0,.0);endShape.lineTo(2.0,0);endShape.lineTo(2.0,4.2);endShape.lineTo(-2.0,4.2);endShape.closePath();let endHole=new T.Path();endHole.absarc(0,2.15,.74,0,Math.PI*2,true);endShape.holes.push(endHole);
-obj(new T.ShapeGeometry(endShape),holdMat,V(0,0,31.27),wallsUpper);
-box(3.98,.62,.18,0,.31,31.27,holdMat,hold);
-let port=new T.Group();hold.add(port);port.position.set(0,2.15,31.08);
-let circle=obj(new T.CircleGeometry(.74,40),new T.ShaderMaterial({side:T.DoubleSide,uniforms:waterUniform,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v;uniform float time;void main(){float r=length(v-.5);float w=.5+.5*sin(v.x*25.+sin(v.y*14.+time)*2.+time*.9);vec3 c=mix(vec3(.03,.44,.62),vec3(.65,.98,1.),clamp(1.-r*1.7+w*.15,0.,1.));gl_FragColor=vec4(c,1.);}'}),V(0,0,.06),port);
-let frame=obj(new T.TorusGeometry(.8,.105,12,40),rim,V(0,0,.1),port);
-const airWater=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:waterUniform,vertexShader:'varying vec2 v; uniform float time;void main(){v=uv;vec3 p=position;p.z+=.03*sin(p.x*3.+p.y*2.+time*2.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',fragmentShader:'varying vec2 v;uniform float time;void main(){float w=.5+.5*sin(35.*v.x+sin(v.y*16.+time*1.7)*2.+time);gl_FragColor=vec4(.06,.73,.83,.15+.15*pow(w,4.));}'});
-let airSurface=obj(new T.PlaneGeometry(8.4,5.1,22,18),airWater,V(0,2.8,28.45),hold);airSurface.rotation.x=-Math.PI/2;
-let waterlineMat=new T.MeshBasicMaterial({color:0x4fcae2,transparent:true,opacity:.44,side:T.DoubleSide});
-for(let side of [-1,1])box(.025,.055,5.6,side*4.30,2.8,28.45,waterlineMat,hold);
-box(4.0,.055,.035,0,2.8,31.10,waterlineMat,hold);
-let airGlow=new T.PointLight(0x40edfa,24,9,1.7);airGlow.position.set(0,2.7,30.0);hold.add(airGlow);
-
-const holdPos=(x,y,z)=>hold.localToWorld(V(x,y,z));
+// The far bay is a lightwell, not a second air pocket. User's actual air-pocket
+// scene remains exclusively in the capped side-entry cylinder.
+const endMat=new T.MeshStandardMaterial({color:0x2b4b47,roughness:.9,side:T.DoubleSide});applyPBR(endMat,'steel');
+for(const side of [-1,1])box(1.15,2.9,.25,side*1.65,1.67,31.27,endMat,hold);
+box(2.18,.56,.25,0,3.39,31.27,endMat,hold);box(2.18,.65,.25,0,.32,31.27,endMat,hold);
+box(2.10,2.05,.02,0,1.70,31.50,new T.MeshBasicMaterial({color:0x39b2d1,side:T.DoubleSide}),hold);
+let endLight=new T.PointLight(0x67d8fc,19,7,1.6);endLight.position.set(0,2.0,30.7);hold.add(endLight);
+hold.traverse(o=>{if(o.isMesh && !o.material.transparent && o.material.type==='MeshStandardMaterial'){o.castShadow=true;o.receiveShadow=true;}});const holdPos=(x,y,z)=>hold.localToWorld(V(x,y,z));
 
 // Visible scuba character with articulated fins, animated bubbles.
 let diver=new T.Group(),body=new T.Group();scene.add(diver);diver.add(body);
@@ -324,10 +390,39 @@ let head=sphere(.22,0,.04,-.48,skin,body,2);head.scale.set(.87,1,1);let hood=sph
 for(let side of [-1,1]){let t=cylinder(.105,.105,.68,side*.13,.27,.05,tank,body,14);t.rotation.x=Math.PI/2;let cap=sphere(.106,side*.13,.27,-.29,tank,body,1);pipe([side*.26,.02,-.23],[side*.36,-.08,-.50],.075,suit,body);pipe([side*.36,-.08,-.50],[side*.23,-.09,-.66],.06,suit2,body);sphere(.065,side*.23,-.09,-.66,skin,body,1);}
 const legs=[];
 for(let side of [-1,1]){let leg=new T.Group();body.add(leg);leg.position.set(side*.14,-.02,.24);pipe([0,0,0],[side*.04,-.04,.39],.10,suit,leg);let ankle=new T.Group();leg.add(ankle);ankle.position.set(side*.04,-.04,.37);pipe([0,0,0],[side*.02,0,.25],.07,suit2,ankle);let flipper=box(.23,.044,.39,side*.035,.01,.39,fin,ankle);flipper.rotation.y=side*.17;legs.push({leg,ankle})}
+
+// An orange-trimmed fictional dive partner echoes the guide seen in the source.
+// No real person's likeness; it is a small animated silhouette within the hold.
+const buddy=diver.clone(true);hold.add(buddy);buddy.visible=false;
+buddy.scale.setScalar(.83);const buddyBody=buddy.children[0],buddyLegs=legs.map(({leg,ankle})=>{
+  const l=buddyBody.children[body.children.indexOf(leg)];return {leg:l,ankle:l.children[leg.children.indexOf(ankle)]};
+});
+const buddyOrange=mat(0xa64912),buddyDark=mat(0x12242b),buddyTank=mat(0x6a7473);
+buddyBody.traverse(o=>{if(o.isMesh && o.material===mask)o.material=buddyDark;if(o.isMesh && o.material===fin)o.material=buddyDark;if(o.isMesh && o.material===tank)o.material=buddyTank;if(o.isMesh && o.material===suit)o.material=buddyDark});
+for(const side of [-1,1]){let vest=sphere(.20,side*.21,.18,-.02,buddyOrange,buddyBody,2);vest.scale.set(.54,.76,1.45);}
+const buddyTorch=new T.SpotLight(0xffd4a1,9,9,.33,.6,1.4);hold.add(buddyTorch,buddyTorch.target);
+const buddyBubbles=[];for(let i=0;i<10;i++){let b=sphere(.022+(i%3)*.006,0,0,0,new T.MeshBasicMaterial({color:0xc0ebf8,transparent:true,opacity:.32}),hold,1);buddyBubbles.push({b,offset:i*.23})}
+let buddyActive=false;
+let diverAssetMix=null,buddyAssetMix=null,diverAsset=null,buddyAsset=null;
+assetLoader.load('./models/diver.glb',data=>{
+  const make=(source,who)=>{const model=source.clone(true);model.traverse(o=>{if(o.isMesh){o.material=o.material.clone();if(who==='buddy'&&o.material.name.includes('Mask and BCD'))o.material.color.setHex(0xe45a20);o.castShadow=false;o.receiveShadow=true;}});return model;};
+  diverAsset=make(data.scene,'player');buddyAsset=make(data.scene,'buddy');
+  diver.add(diverAsset);buddy.add(buddyAsset);body.visible=false;buddyBody.visible=false;
+  const play=model=>{const m=new T.AnimationMixer(model);for(const c of data.animations)m.clipAction(c).play();return m;};
+  diverAssetMix=play(diverAsset);buddyAssetMix=play(buddyAsset);
+  console.info('Blender diver loaded',data.animations.length);
+},undefined,e=>console.warn('Blender diver unavailable; retaining original avatar',e));
+
 const bubbles=[];const bubbleMat=new T.MeshBasicMaterial({color:0xbeeffd,transparent:true,opacity:.61});for(let i=0;i<24;i++){let o=sphere(.02+rand()*.028,0,0,0,bubbleMat,scene,1);bubbles.push({o,age:rand()*4,off:rand()})}
 // Fish swim on independent paths. Fan tails actually articulate.
 const fish=[];const fishColors=[0x5ea9b8,0xf0bb68,0x9dc6ab,0xa6acdc,0x7ea3ce];
 for(let i=0;i<48;i++){let f=new T.Group();scene.add(f);let m=mat(fishColors[i%5]),o=sphere(.18,0,0,0,m,f,1);o.scale.set(.54,.64,1.22);let tail=new T.Group();f.add(tail);tail.position.z=.20;let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,.13,.16,0,-.13,.16],3));g.computeVertexNormals();obj(g,m,V(0,0,0),tail);for(let s of [-1,1]){sphere(.021,s*.08,.025,-.13,dark,f,0)}fish.push({f,tail,a:rand()*6.28,r:2.0+rand()*6,y:2+rand()*5,spd:.17+rand()*.26,school:i%5})}
+const schoolMixers=[];
+assetLoader.load('./models/reef-fish.glb',data=>{
+ fish.forEach((f,i)=>{const model=data.scene.clone(true);model.traverse(o=>{if(o.isMesh){o.material=o.material.clone();if(o.material.name.includes('Reef fish body'))o.material.color.setHex(fishColors[i%5]);if(o.material.name.includes('Reef fish fin'))o.material.color.setHex(fishColors[i%5]).multiplyScalar(.62);}});
+  for(const child of f.f.children)child.visible=false;f.f.add(model);const mix=new T.AnimationMixer(model);for(const clip of data.animations){const a=mix.clipAction(clip).play();a.time=(i*.17)%clip.duration;a.timeScale=.9+i%5*.10;}schoolMixers.push(mix);
+ });console.info('Blender reef fish loaded',data.animations.length);
+},undefined,e=>console.warn('Reef fish fallback',e));
 const octos=[];
 function octo(p,color){const g=new T.Group();scene.add(g);g.position.copy(p);let m=mat(color),head=sphere(.20,0,.16,0,m,g,2);head.scale.set(.9,1.14,.9);for(let s of [-1,1]){let eye=sphere(.055,s*.09,.21,-.15,mat(0xf4cc83),g,1);sphere(.026,s*.09,.21,-.195,dark,g,1)}
 let arms=[];for(let j=0;j<8;j++){let chain=new T.Group();g.add(chain);let segs=[];for(let k=0;k<5;k++){let o=sphere(.075*(1-k*.12),0,0,0,m,chain,1);o.scale.set(1,.64,1.27);segs.push(o)}arms.push(segs)}octos.push({g,arms,head});return g}
@@ -338,6 +433,20 @@ let shelter1=new T.Group();ship.add(shelter1);shelter1.position.set(-4.36,0,.85)
 for(let [x,y,z,r] of [[-.3,.19,.17,.36],[.28,.16,.14,.30],[0,.38,.04,.41]]){let o=sphere(r,x,y,z,reef,shelter1,1);o.scale.set(1.1,.62,1.0)}
 for(let [x,y,z,r] of [[-.27,.28,.48,.55],[.59,.24,.34,.48],[.14,.64,.32,.61]]){let o=sphere(r,x+sandOctoAnchor.x,y,z+sandOctoAnchor.z,reef,scene,1);o.scale.set(1.2,.65,.85)}
 const octBase=[oct1.position.clone(),oct2.position.clone()];let revealed=[false,false];
+// Original Blender morph-target animation; keep each creature's position and reveal logic.
+assetLoader.load('./models/octopus.glb',data=>{
+    for(const [index,o] of octos.entries()){
+      const previous=[...o.g.children], model=data.scene.clone(true);
+      model.traverse(m=>{if(m.isMesh){m.material=m.material.clone();if(m.material.name.includes('Camouflaged'))m.material.color.multiplyScalar(index?.85:1.0);}});
+      for(const child of previous)child.visible=false;
+      o.g.add(model);
+      const mixer=new T.AnimationMixer(model);
+      for(const clip of data.animations){let action=mixer.clipAction(clip);action.play();action.time=index*.43;}
+      blendMixers.push(mixer);
+    }
+    console.info('Blender octopus loaded',data.animations.length);
+},undefined,e=>console.warn('Blender octopus unavailable; retaining original model',e));
+
 
 const cameraObj=new T.Group();scene.add(cameraObj);cameraObj.position.copy(wpos(1.18,.23,-.65));box(.22,.14,.10,0,0,0,dark,cameraObj);let lens=cylinder(.061,.061,.10,0,0,-.08,glass,cameraObj,12);lens.rotation.x=Math.PI/2;box(.075,.025,.035,.065,.085,0,mask,cameraObj);
 
@@ -346,7 +455,7 @@ const cameraObj=new T.Group();scene.add(cameraObj);cameraObj.position.copy(wpos(
 const red=mat(0xb84c48),green=mat(0x407b59),gold=mat(0xf3bd63),white=mat(0xf9ead2);
 const lightMats=[0xffda73,0xe96961,0x6bd9b3,0x9bcffa].map(c=>new T.MeshBasicMaterial({color:c}));
 const holidayBulbs=[];
-function garland(points,parent=ship){tube(points,.027,green,parent);let curve=new T.CatmullRomCurve3(points.map(v=>V(...v)));for(let i=0;i<16;i++){let p=curve.getPoint(i/15);let b=sphere(.083,p.x,p.y-.045,p.z,lightMats[i%4],parent,1);holidayBulbs.push(b)}}
+function garland(points,parent=ship){tube(points,.014,green,parent);let curve=new T.CatmullRomCurve3(points.map(v=>V(...v)));for(let i=0;i<16;i++){let p=curve.getPoint(i/15);let b=sphere(.035,p.x,p.y-.027,p.z,lightMats[i%4],parent,1);holidayBulbs.push(b)}}
 garland(archPts.map(([x,y,z])=>[x-.09,y+.12,z]));
 garland(Array.from({length:16},(_,i)=>{let a=i*2*Math.PI/15;return [funnelX+1.93*Math.cos(a),3.8,funnelZ+1.93*Math.sin(a)]}));
 // Christmas lights draped along railings, with wreaths, ribbons and a bow star.
@@ -355,7 +464,7 @@ for(let i=0;i<bridgeFoot.length;i++)drape(bridgeFoot[i],bridgeFoot[(i+1)%bridgeF
 for(let i=0;i<upperFoot.length;i++)drape(upperFoot[i],upperFoot[(i+1)%upperFoot.length],8.14);
 drape([-51.2,14.3],[-40,14.5],.82);drape([-48.0,6.8],[-36,2.1],.82);
 drape([9.0,-5.18],[15.4,-6.95],.82);
-for(let z of [-4,3.6,12.4,21.6])garland([[-3.6,1.3,z],[-2.0,1.08,z],[-.2,1.35,z],[1.5,1.08,z],[3.6,1.3,z]],hold);
+for(let z of [-4,3.6,12.4,21.6])garland([[-3.6,3.15,z],[-2.0,2.95,z],[-.2,3.20,z],[1.5,2.95,z],[3.6,3.15,z]],hold);
 function wreath(x,y,z,size,parent,rot=0){let g=new T.Group();parent.add(g);g.position.set(x,y,z);g.rotation.y=rot;obj(new T.TorusGeometry(size,.095,9,32),green,V(0,0,0),g);for(let i=0;i<16;i++){let a=i*Math.PI/8;sphere(.08,Math.cos(a)*size,Math.sin(a)*size,.06,(i%3===0?gold:red),g,1)}let b1=sphere(.16,-.11,-size,.12,red,g,1);b1.scale.set(1.1,.65,.53);let b2=sphere(.16,.11,-size,.12,red,g,1);b2.scale.set(1.1,.65,.53);return g}
 wreath(0,3.25,1.49,.46,bellGroup);wreath(-31.4,6.5,8.25,.48,ship);wreath(0,1.6,7.9,.48,hold);
 let bellLights=[];for(let i=0;i<=24;i++){let a=i/24*Math.PI*2;bellLights.push([1.45*Math.cos(a),4.7-.15*Math.sin(3*a),1.45*Math.sin(a)])}garland(bellLights,bellGroup);
@@ -368,7 +477,7 @@ let capHat=new T.Group();body.add(capHat);capHat.position.set(.13,.27,.32);let h
 function ornament(p,type,col){let g=new T.Group();scene.add(g);g.position.copy(p);let m=mat(col);if(type==='star'){const sh=new T.Shape();for(let i=0;i<10;i++){let a=Math.PI/2+i*Math.PI/5,r=i%2?.09:.21,xx=Math.cos(a)*r,yy=Math.sin(a)*r;i?sh.lineTo(xx,yy):sh.moveTo(xx,yy)}sh.closePath();obj(new T.ExtrudeGeometry(sh,{depth:.045,bevelEnabled:true,bevelThickness:.013,bevelSize:.013,bevelSegments:1}),m,V(0,0,0),g)}
  else{box(.26,.26,.26,0,0,0,m,g);box(.062,.275,.275,0,0,0,gold,g);box(.275,.275,.062,0,0,0,gold,g);for(let side of [-1,1]){let ring=obj(new T.TorusGeometry(.061,.014,6,14),gold,V(side*.06,.16,0),g);ring.rotation.y=side*.4}}
  return g}
-const gifts=[ornament(wpos(-6.2,.27,1.49),'box',0xa73943),ornament(wpos(12.4,.27,-5.6),'box',0x579f81),ornament(holdPos(3.18,.51,-4.21),'star',0xffbc51)];
+const gifts=[ornament(wpos(-6.2,.27,1.49),'box',0xa73943),ornament(wpos(12.4,.27,-5.6),'box',0x579f81),ornament(holdPos(1.75,.51,-4.21),'star',0xffbc51)];
 const giftBase=gifts.map(g=>g.position.clone());
 let bowStar=ornament(wpos(-48.0,1.25,12.0),'star',0xffd559);bowStar.scale.setScalar(2.6);
 let bowGift=ornament(wpos(-43.4,.35,11.3),'box',0xb84c48);bowGift.scale.setScalar(1.9);
@@ -380,8 +489,11 @@ const jinglePos=bellPos(-.55,3.72,-.55);
 let tree=new T.Group();hold.add(tree);tree.position.set(-2.74,.05,5.42);
 cylinder(.15,.23,.42,0,.21,0,mat(0x845841),tree);
 for(let i=0;i<4;i++)cylinder(0,1.0-i*.2,.78,0,.65+i*.48,0,mat([0x285b4a,0x31684f,0x347b5e,0x43826b][i]),tree,12);
+const fallbackTree=[...tree.children];
+assetLoader.load('./models/holiday-tree.glb',data=>{for(const o of fallbackTree)o.visible=false;tree.add(data.scene);data.scene.traverse(o=>{if(o.isMesh)o.receiveShadow=true;});console.info('Blender holiday tree loaded');},undefined,e=>console.warn('Tree fallback',e));
+
 const treeLights=[];const darkBulb=mat(0x6d7260);
-for(let i=0;i<22;i++){let h=.55+(i/22)*1.75,a=i*2.43,r=.95-h*.30;treeLights.push(sphere(.067,Math.cos(a)*r,h,Math.sin(a)*r,darkBulb,tree,1))}
+for(let i=0;i<22;i++){let h=.55+(i/22)*1.75,a=i*2.43,r=.95-h*.30;treeLights.push(sphere(.035,Math.cos(a)*r,h,Math.sin(a)*r,darkBulb,tree,1))}
 let topper=new T.Group();tree.add(topper);topper.position.set(0,2.45,0);const topStar=ornament(V(0,0,0),'star',0xffde7b);scene.remove(topStar);topper.add(topStar);topStar.visible=false;
 let treeGlow=new T.PointLight(0xffc75c,0,6,1.8);treeGlow.position.set(-2.74,1.8,5.4);hold.add(treeGlow);
 let treeLit=false;
@@ -390,6 +502,14 @@ function lightTree(on){treeLit=on;topStar.visible=on;treeGlow.intensity=on?18:0;
 const ray=new T.Group();scene.add(ray);const rayMat=mat(0x738e9e);let rayBody=sphere(.31,0,0,0,rayMat,ray,1);rayBody.scale.set(.67,.24,1.38);let wings=[];
 for(let side of [-1,1]){let wing=new T.Group();ray.add(wing);let geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute([0,0,-.28,side*1.30,0,.12,0,0,.44,0,0,-.28,0,0,.44,side*.48,0,.18],3));geo.computeVertexNormals();obj(geo,rayMat,V(0,0,0),wing);for(let j=0;j<7;j++){let dot=sphere(.027,side*(.12+j*.12),.019,.065+Math.sin(j*2)*.055,white,wing,0);dot.scale.y=.25}wings.push({wing,side})}
 tube([[0,0,.36],[0,.025,.72],[0,.07,1.15],[.04,0,1.65]],.022,rayMat,ray);
+assetLoader.load('./models/ray.glb',data=>{
+ const old=[...ray.children];for(const child of old)child.visible=false;
+ ray.add(data.scene);data.scene.traverse(o=>{if(o.isMesh){o.material.side=T.DoubleSide;}});
+ const mixer=new T.AnimationMixer(data.scene);
+ for(const clip of data.animations)mixer.clipAction(clip).play();
+ blendMixers.push(mixer);console.info('Blender ray loaded',data.animations.length);
+},undefined,e=>console.warn('Blender ray unavailable; retaining original model',e));
+
 
 const tasks=[
  {title:'The rescue winch',icon:'⚙',p:wpos(-3.15,1.05,-.42),detail:'Three corroded drums and brake wheels, matched to the working deck in the footage.'},
@@ -431,7 +551,7 @@ const mapStops=[
  {label:'Air chamber',p:bellViewSpawn,target:bellPos(0,2.8,0)}];
 for(let stop of mapStops){let b=document.createElement('button');b.className='mapStop';b.textContent='Dive at '+stop.label;b.onclick=()=>{if(!fullMap)return;player.copy(stop.p);vel.set(0,0,0);oldY=player.y;fullMap=false;first=stop.label==='Air chamber'||stop.label==='Open funnel';$('view').textContent=first?'Overview':'Diver view';pointToward(stop.target);cam.position.copy(player).add(V(0,7,7));notice(stop.label+' · explore at your own pace');canvas.focus()};$('mapStops').append(b)}
 
-const portalPin=document.createElement('button');portalPin.className='pin portalPin';portalPin.textContent='↧';portalPin.setAttribute('aria-label','Enter or exit hold');portalPin.onclick=()=>transition();$('markerLayer').append(portalPin);const spawn=wpos(.35,3.70,4.5);let player=spawn.clone(),yaw=0,pitch=-.28,vel=V(0,0,0),orbit=0,camDist=12.7;
+const portalPin=document.createElement('button');portalPin.className='pin portalPin';portalPin.textContent='↧';portalPin.setAttribute('aria-label','Enter or exit hold');portalPin.onclick=()=>transition();$('markerLayer').append(portalPin);const spawn=wpos(-13.5,10.4,17.4);let player=spawn.clone(),yaw=0,pitch=-.28,vel=V(0,0,0),orbit=0,camDist=12.7;
 function which(t){return t.zone||'deck'}
 function isAvailable(t){return which(t)===zone && (!t.surface||player.y>=bellWaterY-.20) && (!t.hidden || (t.oct!==undefined?revealed[t.oct]:t.p.distanceTo(player)<2.65))}
 function notice(s){$('status').textContent=s;$('status').classList.add('show');clearTimeout(notice.t);notice.t=setTimeout(()=>$('status').classList.remove('show'),3300)}
@@ -451,38 +571,41 @@ function discover(i){let t=tasks[i];if(found.has(i)||!isAvailable(t))return;
 function nearest(){let a=tasks.map((t,i)=>({i,d:t.p.distanceTo(player)})).filter(t=>!found.has(t.i)&&isAvailable(tasks[t.i])).sort((a,b)=>a.d-b.d);return a[0]}
 function inspect(){if(!playing)return;let n=nearest();if(!n||n.d>2.0){notice('Swim closer and look for movement or a little glint.');return}discover(n.i)}
 let entryCooldown=0;
-function transition(entry=nearbyEntry(),auto=false){if(!playing)return;if(!entries.includes(entry))entry=nearbyEntry();let target=entryTarget(entry);if(!auto&&player.distanceTo(target)>2.5){fullMap=false;pointToward(target);notice('Swim close to '+entry.name+' first.');return}zone=zone==='deck'?(entry.bell?'bell':'hold'):'deck';fullMap=false;first=zone==='bell';$('view').textContent=first?'Overview':'Diver view';player.copy(zone!=='deck'?entry.inside:entry.bell?bellReturn:entry.funnel?funnelMouth.clone().add(V(0,.45,0)):entry.deck.clone().add(V(0,1.3,0)));oldY=player.y;vel.set(0,0,0);yaw=zone==='hold'?entry.yaw:0;pitch=-.12;if(zone==='bell'){pointToward(bellPos(0,3.0,-.30));pitch=Math.min(.45,pitch)}camDist=zone==='hold'?6.6:zone==='bell'?4.2:12.7;cam.position.copy(player).add(V(0,6,-3));entryCooldown=2;
+function transition(entry=nearbyEntry(),auto=false){if(!playing)return;if(!entries.includes(entry))entry=nearbyEntry();let target=entryTarget(entry);if(!auto&&player.distanceTo(target)>2.5){fullMap=false;pointToward(target);notice('Swim close to '+entry.name+' first.');return}zone=zone==='deck'?(entry.bell?'bell':'hold'):'deck';fullMap=false;first=zone==='bell'||zone==='hold';$('view').textContent=first?'Overview':'Diver view';player.copy(zone!=='deck'?entry.inside:entry.bell?bellReturn:entry.funnel?funnelMouth.clone().add(V(0,.45,0)):entry.deck.clone().add(V(0,1.3,0)));oldY=player.y;vel.set(0,0,0);yaw=zone==='hold'?entry.yaw:0;pitch=-.12;if(zone==='bell'){pointToward(bellPos(0,3.0,-.30));pitch=Math.min(.45,pitch)}camDist=zone==='hold'?6.6:zone==='bell'?4.2:12.7;cam.position.copy(player).add(V(0,6,-3));entryCooldown=2;
  if(zone==='hold')analyticsEvent('inside_wreck');if(zone==='bell')analyticsEvent('air_chamber_entered');
- notice(zone==='hold'?'Inside! Swim through the open bulkheads. Toggle Diver view for first person.':zone==='bell'?'Inside the enclosed air chamber! Rise toward the rippling waterline. R returns through its side opening.':'Back outside through '+entry.name+'.');canvas.focus();
+ notice(zone==='hold'?'Inside! Look for light through overhead openings. Toggle Overview for a cutaway.':zone==='bell'?'Inside the enclosed air chamber! Rise toward the rippling waterline. R returns through its side opening.':'Back outside through '+entry.name+'.');canvas.focus();
 }
 $('zone').onclick=()=>transition();$('path').onclick=()=>{fullMap=false;pointToward(entryTarget());notice('Follow the teal hatch marker. Rise or sink to match it; press R when close.')};
 $('map').onclick=()=>{if(zone!=='deck'){first=false;$('view').textContent='Diver view';camDist=zone==='bell'?4.2:10;notice('Cutaway view: explore the chamber.');return}fullMap=!fullMap;first=false;$('view').textContent='Diver view';notice(fullMap?'Whole ship · choose a dive location or swim back to your diver.':'Back to your diver.');canvas.focus()};
 
 function pointIn(p,poly){let x=p.x,z=p.z,c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){let a=poly[i],b=poly[j];if(((a[1]>z)!=(b[1]>z))&&(x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]))c=!c}return c}
-function collision(p){if(zone==='bell'){let q=bellLocal(p);if(q.y<.30||q.y>bellH+.13||Math.hypot(q.x,q.z)>bellR-.17)return true;return false}if(zone==='hold'){let q=p.clone().sub(hold.position);if(q.x<-4.05||q.x>4.05||q.y<.30||q.y>3.75||q.z<-7.12||q.z>31.12)return true;if([.16,8.1,17.0,25.5].some(z=>Math.abs(q.z-z)<.25)&&Math.abs(q.x)>1.65)return true;if(q.y<2.25&&q.z>10.45&&q.z<15.55&&Math.abs(q.x)>1.75)return true;if(q.y<2.65&&q.z>18.4&&q.z<21.4&&Math.abs(q.x)>2.45)return true;return false}if(p.y<.32||p.y>17.3||Math.abs(p.x)>78||Math.abs(p.z)>52)return true;const q=lpos(p);const bc=bellLocal(p);if(bc.y>.02&&bc.y<bellH+.35&&Math.hypot(bc.x,bc.z)<bellR+.1&&!(Math.abs(bc.x)<.78&&bc.z>bellR-.26&&bc.y>1.1&&bc.y<2.8))return true;if(q.y<.19&&q.y>-4.8&&pointIn(q,trace)&&!((entries.some(e=>e.poly&&pointIn(q,e.poly)))&&q.y>-1.36))return true;let fq=funnelLocal(p),fr=Math.hypot(fq.x,fq.z);if(fq.y>-.1&&fq.y<5.15&&fr>1.41&&fr<2.13)return true;if(q.y>-.1&&q.y<2.85&&pointIn(q,midFoot))return true;if([2.7,5.35,7.65].some((y,i)=>Math.abs(q.y-y)<.16&&pointIn(q,[midFoot,bridgeFoot,upperFoot][i])))return true;if(q.y>-.06&&q.y<.82&&Math.abs(q.x+3.15)<1.14&&Math.abs(q.z+.42)<.72)return true;if(q.y<.87&&q.y>0&&Math.hypot(q.x-1.9,q.z+1.34)<.43)return true;return false}
-function start(){zone='deck';journal='dive';first=false;fullMap=false;camDist=12.7;player.copy(spawn);oldY=player.y;cam.position.copy(player).add(V(3,6,9));vel.set(0,0,0);found.clear();cameraObj.visible=true;jingle.visible=true;gifts.forEach(g=>g.visible=true);revealed=[false,false];lightTree(false);$('section').textContent='Grand Cayman · aft working deck';$('zone').textContent='Enter hold · R';$('view').textContent='Diver view';for(let d of tasks){d.button.classList.remove('found');d.pin.classList.remove('got');d.pin.textContent=d.icon}updateJournal();$('intro').classList.add('hidden');$('done').classList.add('hidden');playing=true;var d=wpos(-.2,.8,-.5).sub(player);yaw=Math.atan2(-d.x,-d.z);pitch=-.15;canvas.focus()}
+function collision(p){if(zone==='bell'){let q=bellLocal(p);if(q.y<.30||q.y>bellH+.13||Math.hypot(q.x,q.z)>bellR-.17)return true;return false}if(zone==='hold'){let q=hold.worldToLocal(p.clone());if(entryDetailLoaded&&q.z>-6.65&&q.z<-2.77&&Math.abs(q.x)>1.95)return true;if(q.x<-4.05||q.x>4.05||q.y<.30||q.y>3.75||q.z<-7.12||q.z>31.12)return true;if([[.16,-.5,3.5],[8.1,.35,3.45],[17.0,-.35,3.25],[25.5,.50,3.95]].some(([z,c,w])=>Math.abs(q.z-z)<.28&&Math.abs(q.x-c)>w/2-.23))return true;if(q.y<2.25&&q.z>10.45&&q.z<15.55&&Math.abs(q.x)>1.75)return true;if(q.y<2.65&&q.z>18.4&&q.z<21.4&&Math.abs(q.x)>2.45)return true;return false}if(p.y<.32||p.y>17.3||Math.abs(p.x)>78||Math.abs(p.z)>52)return true;const q=lpos(p);const bc=bellLocal(p);if(bc.y>.02&&bc.y<bellH+.35&&Math.hypot(bc.x,bc.z)<bellR+.1&&!(Math.abs(bc.x)<.78&&bc.z>bellR-.26&&bc.y>1.1&&bc.y<2.8))return true;if(q.y<.19&&q.y>-4.8&&pointIn(q,trace)&&!((entries.some(e=>e.poly&&pointIn(q,e.poly)))&&q.y>-1.36))return true;let fq=funnelLocal(p),fr=Math.hypot(fq.x,fq.z);if(fq.y>-.1&&fq.y<5.15&&fr>1.41&&fr<2.13)return true;if(q.y>-.1&&q.y<2.85&&pointIn(q,midFoot))return true;if([2.7,5.35,7.65].some((y,i)=>Math.abs(q.y-y)<.16&&pointIn(q,[midFoot,bridgeFoot,upperFoot][i])))return true;if(q.y>-.06&&q.y<.82&&Math.abs(q.x+3.15)<1.14&&Math.abs(q.z+.42)<.72)return true;if(q.y<.87&&q.y>0&&Math.hypot(q.x-1.9,q.z+1.34)<.43)return true;return false}
+function start(){zone='deck';journal='dive';first=false;fullMap=false;camDist=9.2;player.copy(spawn);oldY=player.y;cam.position.copy(player).add(V(3,6,9));vel.set(0,0,0);found.clear();cameraObj.visible=true;jingle.visible=true;gifts.forEach(g=>g.visible=true);revealed=[false,false];lightTree(false);$('section').textContent='Grand Cayman · aft working deck';$('zone').textContent='Enter hold · R';$('view').textContent='Diver view';for(let d of tasks){d.button.classList.remove('found');d.pin.classList.remove('got');d.pin.textContent=d.icon}updateJournal();$('intro').classList.add('hidden');$('done').classList.add('hidden');playing=true;pointToward(wpos(-32.0,4.0,7.4));canvas.focus()}
 $('start').onclick=()=>{start();analyticsEvent('dive_start')};$('reset').onclick=()=>{start();analyticsEvent('dive_start');analyticsEvent('dive_restart')};$('keep').onclick=()=>{$('done').classList.add('hidden');playing=true;canvas.focus()};$('inspect').onclick=inspect;
 $('view').onclick=()=>{fullMap=false;first=!first;$('view').textContent=first?'Overview':'Diver view';notice(first?'First-person dive':'Follow your diver');canvas.focus()};
-$('light').classList.toggle('active',light);$('light').onclick=()=>{light=!light;$('light').classList.toggle('active',light);canvas.focus()};
+$('photo').onclick=()=>{renderDive();canvas.toBlob(blob=>{if(!blob){notice('Photo unavailable');return;}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Kittiwake-dive-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);notice('Photo saved without the HUD.');},'image/png');};$('cleanView').onclick=()=>{const on=document.body.classList.toggle('clean-view');$('cleanView').textContent=on?'Show HUD':'Clean view';canvas.focus()};$('light').classList.toggle('active',light);$('light').onclick=()=>{light=!light;$('light').classList.toggle('active',light);canvas.focus()};
 function toggleTrim(){trim=!trim;$('trim').classList.toggle('active',trim);$('trim').textContent=trim?'Trim on · C':'Trim · C';canvas.focus()}
 $('trim').onclick=toggleTrim;let keys=new Set();
-window.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='KeyE')inspect();if(e.code==='KeyC')toggleTrim();if(e.code==='KeyV')$('view').click();if(e.code==='KeyF')aim(selected);if(e.code==='KeyR')transition()});window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
+window.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='KeyH')$('cleanView').click();if(e.code==='KeyE')inspect();if(e.code==='KeyC')toggleTrim();if(e.code==='KeyV')$('view').click();if(e.code==='KeyF')aim(selected);if(e.code==='KeyR')transition()});window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
 let drag=null;canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,e.pointerId];canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||drag[2]!==e.pointerId)return;yaw-=(e.clientX-drag[0])*.004;pitch=Math.max(-1.0,Math.min(1.0,pitch-(e.clientY-drag[1])*.004));drag=[e.clientX,e.clientY,e.pointerId]});for(let n of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(n,()=>drag=null);
 canvas.addEventListener('wheel',e=>{e.preventDefault();camDist=Math.max(3.8,Math.min(zone==='hold'?12:30,camDist+e.deltaY*.012))},{passive:false});
 let joy={x:0,y:0},rise=false,sink=false;function joyMove(e){let b=$('joy').getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2,len=Math.hypot(x,y);if(len>32){x*=32/len;y*=32/len}joy={x:x/32,y:y/32};$('knob').style.transform='translate('+x+'px,'+y+'px)'}
 $('joy').onpointerdown=e=>{$('joy').setPointerCapture(e.pointerId);joyMove(e)};$('joy').onpointermove=e=>{if($('joy').hasPointerCapture(e.pointerId))joyMove(e)};for(let n of ['pointerup','pointercancel','lostpointercapture'])$('joy').addEventListener(n,()=>{joy={x:0,y:0};$('knob').style.transform='' });
 for(let [id,set] of [['rise',v=>rise=v],['sink',v=>sink=v]]){let e=$(id);e.onpointerdown=a=>{e.setPointerCapture(a.pointerId);set(true)};for(let n of ['pointerup','pointercancel','lostpointercapture'])e.addEventListener(n,()=>set(false))}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();joy={x:0,y:0};rise=sink=false}});
-function resize(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}window.addEventListener('resize',resize);resize();
+let qualityMode=0;
+function renderQuality(){const mobile=innerWidth<800||matchMedia('(pointer: coarse)').matches;const high=qualityMode===1||(qualityMode===0&&!mobile);const basic=qualityMode===2;renderer.setPixelRatio(Math.min(devicePixelRatio,high?1.65:basic?1:1.25));renderer.shadowMap.enabled=!basic;premiumGraphics=high&&!basic;composer.setPixelRatio(Math.min(devicePixelRatio,1.25));marineGeometry.setDrawRange(0,basic?220:high?860:480);$('quality').textContent=qualityMode===1?'Quality: high':qualityMode===2?'Quality: basic':'Quality: auto';}
+$('quality').onclick=()=>{qualityMode=(qualityMode+1)%3;renderQuality();resize();canvas.focus();};
+function resize(){renderQuality();renderer.setSize(innerWidth,innerHeight,false);composer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}window.addEventListener('resize',resize);resize();
 let time=0,last=performance.now(),oldY=player.y,rate=0,warnTimer=0;
 function update(now){requestAnimationFrame(update);playingTick(now,playing);let dt=Math.min(.04,(now-last)/1000);last=now;time+=dt;waterUniform.time.value=time;for(let x of fans)x.fan.rotation.z=.06*Math.sin(time*1.1+x.phase);
-hold.visible=zone==='hold';ship.visible=zone!=='hold';bellShell.visible=zone!=='bell'||first;bellWater.visible=zone==='bell';bellWaterline.visible=zone==='bell';bellLamp.visible=zone==='bell';bellDoorLight.visible=zone==='bell';bowStar.visible=bowGift.visible=rescueGift.visible=zone==='deck';roofParts.visible=zone==='hold'&&first;wallsUpper.visible=zone==='hold'&&first;interiorFill.visible=zone==='hold';hemi.intensity=zone==='hold'?3.0:zone==='bell'?1.6:3.2;sun.intensity=zone==='hold'?1.0:zone==='bell'?.75:3.1;renderer.toneMappingExposure=zone==='hold'?1.30:1.13;scene.fog.density=zone==='hold'?.009:fullMap?.004:.014;scene.background.set(zone==='hold'?0x276477:0x317e9b);scene.fog.color.set(zone==='hold'?0x276477:0x317e9b);entryCooldown=Math.max(0,entryCooldown-dt); // cutaway view in overview, full curved ribs in diver view
+hold.visible=zone==='hold';ship.visible=zone!=='hold';waveSurface.visible=zone==='deck';bellShell.visible=zone!=='bell'||first;bellWater.visible=zone==='bell';bellWaterline.visible=zone==='bell';bellLamp.visible=zone==='bell';bellDoorLight.visible=zone==='bell';bowStar.visible=bowGift.visible=rescueGift.visible=zone==='deck';roofParts.visible=zone==='hold'&&first;wallsUpper.visible=zone==='hold'&&first;for(const o of blendHoldHigh)o.visible=zone==='hold'&&first;for(const shaft of skyShafts)shaft.visible=zone==='hold'&&first;for(const mixer of blendMixers)mixer.update(dt);interiorFill.visible=zone==='hold';interiorFill.intensity=.27;hemi.intensity=zone==='hold'?.68:zone==='bell'?.48:3.2;sun.intensity=zone==='hold'?.13:zone==='bell'?.17:3.1;renderer.toneMappingExposure=zone==='hold'?1.16:1.13;scene.fog.density=zone==='hold'?.024:zone==='bell'?.015:fullMap?.004:.020;scene.background.set(zone==='hold'?0x102e3c:zone==='bell'?0x102a32:0x317e9b);scene.fog.color.set(zone==='hold'?0x102e3c:zone==='bell'?0x102a32:0x317e9b);entryCooldown=Math.max(0,entryCooldown-dt); // cutaway view in overview, full curved ribs in diver view
 for(let i=0;i<2;i++){let o=[oct1,oct2][i],d=player.distanceTo(octBase[i]);if(zone==='deck'&&d<2.35&&light)revealed[i]=true;let target=octBase[i].clone().add(i===0?V(-.32,.06,.16):V(.01,.05,-.45));o.position.lerp(revealed[i]?target:octBase[i],dt*2.1);o.visible=revealed[i];}
 for(let i=0;i<gifts.length;i++){let o=gifts[i];o.visible=!found.has(i+7)&&(i===2?zone==='hold':zone==='deck');o.rotation.y+=dt*.30;o.position.y=giftBase[i].y+Math.sin(time*1.75+i)*.026;}
 holidayBulbs.forEach((b,i)=>b.scale.setScalar(.92+.15*Math.sin(time*3+i*.66)));bowStar.rotation.y=time*.26;jingle.rotation.z=.10*Math.sin(time*1.9);jingle.visible=zone==='bell'&&!found.has(16)&&player.distanceTo(jinglePos)<1.65;
 ray.visible=zone==='deck';let a=time*.13;ray.position.set(7+Math.cos(a)*12,5.0+Math.sin(a*.9)*1.3,Math.sin(a)*9);ray.rotation.y=Math.atan2(Math.sin(a),-Math.cos(a));for(let {wing,side} of wings)wing.rotation.z=side*Math.sin(time*2.7)*.27;
 let loc=lpos(player);upperRoof.visible=!(zone==='deck'&&!first&&!fullMap&&loc.y>5.35&&loc.y<7.8&&pointIn(loc,upperFoot));bridgeRoof.visible=!(zone==='deck'&&!first&&!fullMap&&loc.y>2.7&&loc.y<5.5&&pointIn(loc,bridgeFoot));$('goals').classList.toggle('hidden',fullMap);let roomZ=player.z-hold.position.z,nearestHatch=nearbyEntry(),nearestDist=player.distanceTo(entryTarget(nearestHatch));
-$('section').textContent=zone==='bell'?'Enclosed air chamber · '+(player.y>bellWaterY?'above the waterline':'below the waterline'):zone==='hold'?'Below deck · '+(roomZ>25.5?'porthole bay':roomZ>17?'pressure tanks':roomZ>8?'engine bay':roomZ>0?'holiday hold':'ribbed hold'):(loc.x<-38?'Grand Cayman · bow':loc.x<-15?'Grand Cayman · bridge & midship':loc.x<-8?'Grand Cayman · open funnel':loc.x>6.5?'Grand Cayman · rescue deck':'Grand Cayman · aft working deck');$('depth').style.display=zone!=='deck'?'none':'flex';let can=nearestDist<2.5;$('zone').classList.toggle('active',can);$('zone').textContent=can?(zone==='deck'?'Enter '+nearestHatch.name+' · R':'Exit '+nearestHatch.name+' · R'):(zone==='deck'?'Hatch ':'Exit ')+Math.round(nearestDist)+'m '+(entryTarget(nearestHatch).y-player.y>1?'▲':entryTarget(nearestHatch).y-player.y<-1?'▼':'')+' · R';$('map').classList.toggle('active',fullMap);$('mapStops').classList.toggle('hidden',!fullMap);
+$('section').textContent=zone==='bell'?'Enclosed air chamber · '+(player.y>bellWaterY?'above the waterline':'below the waterline'):zone==='hold'?'Below deck · '+(roomZ>25.5?'lightwell bay':roomZ>17?'dark machinery passage':roomZ>8?'engine bay':roomZ>0?'open lightwell':'ribbed access bay'):(loc.x<-38?'Grand Cayman · bow':loc.x<-15?'Grand Cayman · bridge & midship':loc.x<-8?'Grand Cayman · open funnel':loc.x>6.5?'Grand Cayman · rescue deck':'Grand Cayman · aft working deck');$('depth').style.display=zone!=='deck'?'none':'flex';let can=nearestDist<2.5;$('zone').classList.toggle('active',can);$('zone').textContent=can?(zone==='deck'?'Enter '+nearestHatch.name+' · R':'Exit '+nearestHatch.name+' · R'):(zone==='deck'?'Hatch ':'Exit ')+Math.round(nearestDist)+'m '+(entryTarget(nearestHatch).y-player.y>1?'▲':entryTarget(nearestHatch).y-player.y<-1?'▼':'')+' · R';$('map').classList.toggle('active',fullMap);$('mapStops').classList.toggle('hidden',!fullMap);
 if(playing){yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.5;pitch=Math.max(-1,Math.min(1,pitch+((keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0))*dt));
 let forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw));let f=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)-joy.y,r=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+joy.x,u=(keys.has('Space')||rise?1:0)-(keys.has('ShiftLeft')||keys.has('ShiftRight')||sink?1:0);let wanted=forward.multiplyScalar(f).addScaledVector(right,r).add(V(0,u*.72,0));if(wanted.length()>1)wanted.normalize();if(wanted.length()>.15)fullMap=false;wanted.multiplyScalar(trim?1.2:3.75);vel.lerp(wanted,1-Math.exp(-dt*5.5));for(let k of ['x','y','z']){let next=player.clone();next[k]+=vel[k]*dt;if(!collision(next))player.copy(next);else vel[k]=0}
 if(zone==='deck'&&entryCooldown===0){let local=lpos(player),bc=bellLocal(player);if(Math.abs(bc.x)<.74&&bc.z<bellR+.31&&bc.z>bellR-.28&&bc.y>1.13&&bc.y<2.78&&f>0)transition(bellEntry,true);
@@ -490,14 +613,26 @@ else if(u<0){let fq=funnelLocal(player);if(fq.y<2.25&&fq.y>-.1&&Math.hypot(fq.x,
 else if(zone==='bell'&&entryCooldown===0){let bc=bellLocal(player),q=bellLocal(player.clone().add(vel.clone().multiplyScalar(.25)));if(Math.abs(bc.x)<.74&&bc.z>bellR-.28&&bc.y>1.1&&bc.y<2.8&&q.z>bc.z+.08)transition(bellEntry,true)}
 if(zone==='bell'&&oldY<bellWaterY&&player.y>=bellWaterY){analyticsEvent('air_pocket_reached');pitch=-.12;notice('Above the shimmering waterline. Look around!')}let actual=(player.y-oldY)/Math.max(dt,.001);oldY=player.y;rate=T.MathUtils.lerp(rate,actual,dt*5);if(Math.abs(rate)>1.15)warnTimer+=dt;else warnTimer=Math.max(0,warnTimer-dt*2);let warn=warnTimer>.35;$('depth').classList.toggle('warn',warn);$('rate').textContent=warn?(rate>0?'▲ Rising too fast':'▼ Descending too fast'):'● Steady';$('depthVal').textContent=(21-player.y).toFixed(1)+' m';let n=nearest();$('inspect').textContent=n&&n.d<=2?'Inspect '+tasks[n.i].title+' · E':'Inspect · E';$('hint').textContent=n&&n.d<=2?'Close enough to inspect.':(zone==='bell'?'Rise toward the shimmering waterline. R exits at the opening.':zone==='hold'?'Swim through the open bulkheads; R exits by a teal marker.':'Swim toward a landmark or use a journal clue.');
 }
-diver.position.copy(player);diver.rotation.y=yaw;body.rotation.x=.07*Math.sin(time*2.2);let pace=vel.length();
+diver.position.copy(player);diver.rotation.y=yaw;body.rotation.x=.07*Math.sin(time*2.2);let pace=vel.length();if(diverAssetMix){diverAssetMix.update(dt*(.38+Math.min(1.3,pace*.28)));diverAsset.rotation.x=-.025*Math.sin(time*1.8);}
+if(zone==='hold'&&playing){
+  let q=hold.worldToLocal(player.clone()),sz=-Math.cos(yaw)>=0?1:-1;
+  let target=V(.72+.35*Math.sin(time*.45),1.55+.16*Math.sin(time*1.1),T.MathUtils.clamp(q.z+sz*5.6,-5.8,29.2));
+  if(!buddyActive){buddy.position.copy(target);buddyActive=true;}
+  else buddy.position.lerp(target,1-Math.exp(-dt*(buddy.position.distanceTo(q)<4.0?9:2.2)));
+  buddy.visible=buddy.position.distanceTo(q)>2.8;buddy.rotation.y=sz===1?Math.PI:0;buddy.rotation.z=sz===1?hold.rotation.z:-hold.rotation.z;
+  buddyBody.rotation.x=.04*Math.sin(time*1.7);if(buddyAssetMix){buddyAssetMix.update(dt*.93);buddyAsset.rotation.x=.028*Math.sin(time*1.8);}
+  buddyLegs.forEach(({leg,ankle},i)=>{let s=Math.sin(time*3.6+i*Math.PI);leg.rotation.x=.27*s;ankle.rotation.x=-.21*s;});
+  buddyTorch.visible=buddy.visible;buddyTorch.position.copy(buddy.position).add(V(.25,-.09,-sz*.2));buddyTorch.target.position.copy(buddy.position).add(V(.25,-.48,sz*5));
+  for(let {b,offset} of buddyBubbles){let age=(time*.8+offset)%2.2;b.visible=first&&buddy.visible;b.position.copy(buddy.position).add(V(.035*Math.sin(age*3+offset),.2+age*.7,sz*(.48-age*.08)).applyAxisAngle(V(0,0,1),-hold.rotation.z));b.scale.setScalar(.6+age*.23);}
+}else{buddy.visible=false;buddyTorch.visible=false;buddyActive=false;for(let {b} of buddyBubbles)b.visible=false;}
+
 legs.forEach(({leg,ankle},i)=>{let s=Math.sin(time*(2.6+pace*.85)+i*Math.PI);leg.rotation.x=s*(.13+pace*.14);ankle.rotation.x=-s*.28});diver.visible=!first;
-let dir=V(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
-if(fullMap&&zone==='deck'){let desired=shipCenter.clone().add(V(3,64,-72));cam.position.lerp(desired,.12);cam.lookAt(shipCenter);cam.fov=59}else if(first){cam.position.copy(player).add(V(0,.05,0));cam.lookAt(cam.position.clone().add(dir));cam.fov=75}else{let offset=V(Math.sin(yaw)*camDist*(zone!=='deck'?.32:.65),camDist*(zone!=='deck'?1.03:.46-pitch*.19),Math.cos(yaw)*camDist*(zone!=='deck'?.32:.65));let desire=player.clone().add(offset);if(zone==='deck'){for(let j=0;j<3;j++){let delta=desire.clone().sub(player),length=delta.length();cameraRay.set(player,delta.normalize());cameraRay.far=length-.18;let hit=cameraRay.intersectObjects(cameraBlockers.filter(o=>o.visible),false)[0];if(!hit)break;if(j<2)desire.y+=4.8;else desire=player.clone().addScaledVector(delta,Math.max(1.2,hit.distance-.30));}}cam.position.lerp(desire,.15);if(zone==='deck'){let v=cam.position.clone().sub(player),len=v.length();cameraRay.set(player,v.normalize());cameraRay.far=len-.12;if(cameraRay.intersectObjects(cameraBlockers.filter(o=>o.visible),false).length)cam.position.copy(desire)}cam.lookAt(player.clone().addScaledVector(V(-Math.sin(yaw),0,-Math.cos(yaw)),zone==='bell'?.4:zone==='hold'?1.30:3.15));cam.fov=59}cam.updateProjectionMatrix();spot.position.copy(player);spot.target.position.copy(player).addScaledVector(dir,7);spot.intensity=light?(zone==='hold'?65:zone==='bell'?24:28):0;
+let dir=V(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));marineUniform.clock.value=time;marineUniform.center.value.copy(player);marineUniform.look.value.copy(dir);marineUniform.torch.value=light?1:0;marineSnow.visible=playing&&!fullMap;
+if(fullMap&&zone==='deck'){let desired=shipCenter.clone().add(V(3,64,-72));cam.position.lerp(desired,.12);cam.lookAt(shipCenter);cam.fov=59}else if(first){cam.position.copy(player).add(V(.012*Math.sin(time*1.8),.05+.022*Math.sin(time*2.4),0));cam.lookAt(cam.position.clone().add(dir));cam.rotateZ(.007*Math.sin(time*1.8));cam.fov=75}else{let offset=V(Math.sin(yaw)*camDist*(zone!=='deck'?.32:.65),camDist*(zone!=='deck'?1.03:.26-pitch*.18),Math.cos(yaw)*camDist*(zone!=='deck'?.32:.65));let desire=player.clone().add(offset);if(zone==='deck'){for(let j=0;j<3;j++){let delta=desire.clone().sub(player),length=delta.length();cameraRay.set(player,delta.normalize());cameraRay.far=length-.18;let hit=cameraRay.intersectObjects(cameraBlockers.filter(o=>o.visible),false)[0];if(!hit)break;if(j<2)desire.y+=4.8;else desire=player.clone().addScaledVector(delta,Math.max(1.2,hit.distance-.30));}}cam.position.lerp(desire,.15);if(zone==='deck'){let v=cam.position.clone().sub(player),len=v.length();cameraRay.set(player,v.normalize());cameraRay.far=len-.12;if(cameraRay.intersectObjects(cameraBlockers.filter(o=>o.visible),false).length)cam.position.copy(desire)}cam.lookAt(player.clone().addScaledVector(V(-Math.sin(yaw),0,-Math.cos(yaw)),zone==='bell'?.4:zone==='hold'?1.30:3.15));cam.fov=59}cam.updateProjectionMatrix();spot.position.copy(player);spot.target.position.copy(player).addScaledVector(dir,7);spot.intensity=light?(zone==='hold'?100:zone==='bell'?24:28):0;
 for(const b of bubbles){b.age+=dt;if(b.age>3.2)b.age=0;b.o.position.copy(diver.position).add(V(Math.sin(b.age*2+b.off*12)*.15,b.age*.82+.25,Math.cos(b.age*1.8+b.off*12)*.13));b.o.scale.setScalar(.6+b.age*.35)}
-for(const f of fish){let a=f.a+time*f.spd,cx=[-5,9,16,-25,-44][f.school],cz=[3,3,-4,8,12][f.school];f.f.position.set(cx+Math.cos(a)*f.r,f.y+Math.sin(a*2)*.5,cz+Math.sin(a)*f.r*.7);f.f.rotation.y=Math.atan2(-Math.sin(a),Math.cos(a)) + Math.PI;f.tail.rotation.y=Math.sin(time*8+f.a)*.5}
+if(zone==='deck')for(const mixer of schoolMixers)mixer.update(dt);for(const f of fish){f.f.visible=zone==='deck';let a=f.a+time*f.spd,cx=[-5,9,16,-25,-44][f.school],cz=[3,3,-4,8,12][f.school];f.f.position.set(cx+Math.cos(a)*f.r,f.y+Math.sin(a*2)*.5,cz+Math.sin(a)*f.r*.7);f.f.rotation.y=Math.atan2(-Math.sin(a),Math.cos(a)) + Math.PI;f.tail.rotation.y=Math.sin(time*8+f.a)*.5;f.f.rotation.z=.10*Math.sin(a*2+f.a);f.f.rotation.x=.045*Math.sin(a*3)}
 for(let o of octos){o.head.scale.y=1.09+.065*Math.sin(time*2);for(let j=0;j<8;j++)for(let k=0;k<5;k++){let a=j*Math.PI/4+Math.sin(time*1.9+j*.8+k*.6)*.17,r=.13+k*.09;let seg=o.arms[j][k];seg.position.set(Math.cos(a)*r,.055+.032*Math.sin(time*2+j+k),Math.sin(a)*r);seg.rotation.y=-a+Math.PI/2}}
 for(let i=0;i<tasks.length;i++){let t=tasks[i];let p=t.p.clone().add(V(0,.4,0)).project(cam);let screenX=(p.x*.5+.5)*innerWidth,screenY=(-p.y*.5+.5)*innerHeight;let blocked=screenX<(innerWidth<700?156:260)&&screenY>100&&screenY<(innerWidth<700?270:450);let visible=playing&&!!t.holiday===(journal==='holiday')&&which(t)===zone&&!blocked&&p.z>-1&&p.z<1&&Math.abs(p.x)<.95&&Math.abs(p.y)<.89&&t.p.distanceTo(cam.position)<30;t.pin.style.display=visible&&!fullMap&&(!t.hidden||(t.oct!==undefined?revealed[t.oct]&&t.p.distanceTo(player)<2.4:t.p.distanceTo(player)<2.65))&&!((t.hidden||i===4)&&found.has(i))?'grid':'none';t.pin.style.left=(p.x*.5+.5)*innerWidth+'px';t.pin.style.top=(-p.y*.5+.5)*innerHeight+'px'}
-let pp=entryTarget().clone().add(V(0,.5,0)).project(cam);portalPin.style.display=playing&&!fullMap&&pp.z>-1&&pp.z<1&&Math.abs(pp.x)<.92&&Math.abs(pp.y)<.86?'grid':'none';portalPin.style.left=(pp.x*.5+.5)*innerWidth+'px';portalPin.style.top=(-pp.y*.5+.5)*innerHeight+'px';portalPin.textContent=zone==='deck'?'↧':'↥';renderer.render(scene,cam);
+let pp=entryTarget().clone().add(V(0,.5,0)).project(cam);portalPin.style.display=playing&&!fullMap&&pp.z>-1&&pp.z<1&&Math.abs(pp.x)<.92&&Math.abs(pp.y)<.86?'grid':'none';portalPin.style.left=(pp.x*.5+.5)*innerWidth+'px';portalPin.style.top=(-pp.y*.5+.5)*innerHeight+'px';portalPin.textContent=zone==='deck'?'↧':'↥';renderDive(dt);
 }
-cam.position.copy(spawn).add(V(3,5,7));let d=wpos(-.2,.8,-.5).sub(player);yaw=Math.atan2(-d.x,-d.z);requestAnimationFrame(update);
+cam.position.copy(spawn).add(V(3,5,7));pointToward(wpos(-32.0,4.0,7.4));requestAnimationFrame(update);
