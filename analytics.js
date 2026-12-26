@@ -1,7 +1,7 @@
 // Optional, first-party Umami integration with a website ID used only by this game.
 // Runs only on the public hostname below; local and forked copies send nothing.
 const config = {
-  script: 'https://stats.nyghtowl.com/script.js',
+  script: 'https://stats.nyghtowl.com/lantern.js',
   websiteId: '36c24d64-5a15-491f-adae-c84e6672bbaa',
   hostname: 'nyghtowl.github.io'
 };
