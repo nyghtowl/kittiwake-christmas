@@ -1,4 +1,7 @@
 import * as T from './vendor/three.module.min.js';
+import { createMarineSchedule } from './marine-schedule.js';
+import { AIR_SECONDS, SURFACE_Y, newDive, advanceDive, airTime } from './dive-challenge.js';
+import { solids as interiorSolids, lamps as interiorLamps } from './interior-layout.js';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { EffectComposer } from './vendor/postprocessing/EffectComposer.js';
 import { RenderPass } from './vendor/postprocessing/RenderPass.js';
@@ -23,7 +26,7 @@ aoPass.kernelRadius=10;aoPass.minDistance=.0015;aoPass.maxDistance=.08;composer.
 const bloomPass=new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.38,.38,.95);composer.addPass(bloomPass);
 const gradePass=new ShaderPass({uniforms:{tDiffuse:{value:null},grade:{value:0.0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;uniform float grade;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-smoothstep(.28,.82,length((vUv-.5)*vec2(1.15,.95)));vec3 tint=mix(vec3(.97,1.01,1.03),vec3(1.02,1.035,1.025),grade);c.rgb*=tint*mix(.77,1.,v);gl_FragColor=c;}'});
 composer.addPass(gradePass);composer.addPass(new OutputPass());let premiumGraphics=false;
-function renderDive(dt=0){if(premiumGraphics){aoPass.enabled=zone==='hold'&&first;gradePass.uniforms.grade.value=zone==='hold'?1.:0.;aoPass.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(cam.projectionMatrix);aoPass.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(cam.projectionMatrixInverse);composer.render(dt);}else renderer.render(scene,cam);}
+function renderDive(dt=0){if(premiumGraphics){aoPass.enabled=(zone==='hold'&&first)||(zone==='deck'&&!fullMap);gradePass.uniforms.grade.value=zone==='hold'?1.:0.;aoPass.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(cam.projectionMatrix);aoPass.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(cam.projectionMatrixInverse);composer.render(dt);}else renderer.render(scene,cam);}
 
 const loader=new T.TextureLoader();
 function tex(file,x=1,y=1,color=true){let t=loader.load('./assets/'+file+'.jpg'); t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;t.wrapS=t.wrapT=T.MirroredRepeatWrapping;t.repeat.set(x,y);t.anisotropy=4;return t}
@@ -36,6 +39,9 @@ const metal=mat(0x8e9d87,tex('aged-steel',1.6,1.6),tex('aged-steel-bump',1.6,1.6
 const hull=mat(0xa7b2a8,tex('hull',2,1),tex('hull-bump',2,1,false),.13);
 const seam=mat(0x5d6357),rim=mat(0x97a08a,tex('deck',1,1),tex('deck-bump',1,1,false),.08),dark=mat(0x173437),rust=mat(0x785a43,tex('aged-steel',1,1),tex('aged-steel-bump',1,1,false)),rubber=mat(0x233e47);
 const sand=mat(0xc5d6bb,tex('sand',14,14),tex('sand-bump',14,14,false),.10),reef=mat(0x698d72,tex('reef',1,1),tex('reef-bump',1,1,false),.25);
+applyPBR(sand,'sand',0xe6e9db);for(const tex of [sand.map,sand.normalMap,sand.roughnessMap])tex.repeat.set(30,24);sand.normalScale.set(.53,.53);sand.roughness=.91;
+const oceanDeep=new T.Color(0x165b79),oceanShallow=new T.Color(0x418ea8);
+
 const hemi=new T.HemisphereLight(0xb7effa,0x477b69,3.2),sun=new T.DirectionalLight(0xbbe9e7,3.1);sun.position.set(-13,25,15);scene.add(hemi,sun);
 const spot=new T.SpotLight(0xbcefff,45,16,.36,.72,1.8);scene.add(spot,spot.target);spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);spot.shadow.camera.near=.16;spot.shadow.camera.far=16;spot.shadow.bias=-.00015;spot.shadow.normalBias=.025;spot.shadow.radius=3;
 function obj(g,m,p=V(0,0,0),parent=ship){let o=new T.Mesh(g,m);o.position.copy(p);parent.add(o);return o}
@@ -132,7 +138,8 @@ const funnelX=-12.2,funnelZ=hullCenter(funnelX),funnelR=1.85,funnelH=5.15;
 const tower=Array.from({length:32},(_,i)=>{let a=i*Math.PI*2/32;return [funnelX+funnelR*Math.cos(a),funnelZ+funnelR*Math.sin(a)]});
 const funnelGroup=new T.Group();ship.add(funnelGroup);funnelGroup.position.set(funnelX,0,funnelZ);
 let shell=obj(new T.CylinderGeometry(funnelR,1.62,3.65,48,1,true),hull,V(0,1.825,0),funnelGroup);cameraBlockers.push(shell);
-let upper=obj(new T.CylinderGeometry(funnelR*1.12,funnelR,1.50,48,1,true),metal,V(0,4.40,0),funnelGroup);cameraBlockers.push(upper);
+let upper=obj(new T.CylinderGeometry(funnelR*1.055,funnelR,.75,48,1,true),metal,V(0,4.025,0),funnelGroup);cameraBlockers.push(upper);
+for(let i=0;i<12;i++){let a=i*Math.PI/6;let slat=obj(new T.CylinderGeometry(funnelR*1.12,funnelR*1.055,.75,6,1,true,a,.29),metal,V(0,4.775,0),funnelGroup);cameraBlockers.push(slat);}
 for(let [y,r] of [[.10,1.62],[2.02,1.75],[3.68,1.85],[5.16,2.07]]){let o=obj(new T.TorusGeometry(r,.078,10,48),rim,V(0,y,0),funnelGroup);o.rotation.x=Math.PI/2}
 let funnelFloor=cylinder(1.58,1.58,.10,0,.05,0,dark,funnelGroup,48);
 for(let y=.32;y<4.7;y+=.42)pipe([-.34,y,1.45],[.34,y,1.45],.047,rust,funnelGroup);
@@ -200,6 +207,12 @@ function cabin(poly,bottom,top,windows=false){
   for(let j=0;j<count;j++){let u=j/count+.028,v=(j+1)/count-.028;let c=[a[0]+u*dx,a[1]+u*dz],d=[a[0]+v*dx,a[1]+v*dz];edge(c,d,bottom+.62,bottom+.70,rim)}
   }return roof;}
 cabin(midFoot,0,2.7);rail(midFoot,2.7);const bridgeRoof=cabin(bridgeFoot,2.7,5.35,true);rail(bridgeFoot,5.35);const upperRoof=cabin(upperFoot,5.35,7.65,true);rail(upperFoot,7.65);upperRoof.material=metal.clone();upperRoof.material.transparent=true;upperRoof.material.opacity=.58;
+// Forward face door from the second continuous interior entry (006 28:20).
+// Its position on the superstructure is approximate, not a surveyed placement.
+const forwardDoorTrim=new T.Group();ship.add(forwardDoorTrim);
+const fdX=-38.52,fdZ=6.7;for(const z of [fdZ-1.0,fdZ+1.0])pipe([fdX,.32,z],[fdX,2.22,z],.085,rust,forwardDoorTrim);
+pipe([fdX,2.22,fdZ-1.0],[fdX,2.22,fdZ+1.0],.08,rim,forwardDoorTrim);
+pipe([fdX,.32,fdZ-1.0],[fdX,.32,fdZ+1.0],.08,rim,forwardDoorTrim);
 // Shortened mast and radar support retained at front of the superstructure.
 pipe([-29.8,7.65,5.4],[-29.8,8.95,5.4],.12,rust);
 pipe([-29.8,8.52,4.2],[-29.8,8.52,6.6],.085,rim);
@@ -287,7 +300,7 @@ let waterUniform={time:{value:0}};
 const waveSurfaceMat=new T.ShaderMaterial({side:T.DoubleSide,transparent:true,depthWrite:false,uniforms:waterUniform,
 vertexShader:'varying vec3 w;uniform float time;void main(){vec3 p=position;p.z+=.10*sin(p.x*.25+time*.8)+.07*sin(p.y*.37-time*.7);w=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
 fragmentShader:'uniform float time; varying vec3 w;void main(){float a=sin(.80*w.x+sin(w.z*.9+time*.8)*1.6+time*.25);float b=sin(.96*w.z+sin(w.x*.66-time*.6)*1.7);float c=pow(1.-abs((a+b)*.5),10.);float s=exp(-.0025*dot(w.xz-vec2(-13.,15.),w.xz-vec2(-13.,15.)));vec3 color=mix(vec3(.025,.24,.32),vec3(.15,.57,.64),.24+s*.48);color+=vec3(.22,.53,.57)*c*.45;gl_FragColor=vec4(color,.77);}'});
-const waveSurface=obj(new T.PlaneGeometry(210,180,50,44),waveSurfaceMat,V(0,20.8,0),scene);waveSurface.rotation.x=-Math.PI/2;
+const waveSurface=obj(new T.PlaneGeometry(210,180,50,44),waveSurfaceMat,V(0,SURFACE_Y,0),scene);waveSurface.rotation.x=-Math.PI/2;
 function addCaustics(m){m.onBeforeCompile=shader=>{
   shader.uniforms.diveClock=waterUniform.time;
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vDiveWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvDiveWorld=(modelMatrix*vec4(transformed,1.0)).xyz;');
@@ -295,92 +308,77 @@ function addCaustics(m){m.onBeforeCompile=shader=>{
  };m.customProgramCacheKey=()=> 'wreck_underwater_caustic_v1';m.needsUpdate=true;
 }
 for(const m of [deckMat,metal,hull,rim,sand])addCaustics(m);
-let caustic=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:waterUniform,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v; uniform float time;void main(){vec2 p=v*42.;float a=sin(p.x+sin(p.y*.68+time*.66)*2.);float b=sin(p.y*.8+sin(p.x*.61-time*.53)*1.8);float h=pow(1.-min(1.,abs((a+b)*.5)),16.);gl_FragColor=vec4(.2,.7,.64,h*.11);}'});let floorfx=obj(new T.PlaneGeometry(230,180),caustic,V(0,.01,0),scene);floorfx.rotation.x=-Math.PI/2;
+let caustic=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:waterUniform,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v; uniform float time;void main(){vec2 p=v*42.;float a=sin(p.x+sin(p.y*.68+time*.66)*2.);float b=sin(p.y*.8+sin(p.x*.61-time*.53)*1.8);float h=pow(1.-min(1.,abs((a+b)*.5)),16.);gl_FragColor=vec4(.2,.7,.64,h*.055);}'});let floorfx=obj(new T.PlaneGeometry(230,180),caustic,V(0,.01,0),scene);floorfx.rotation.x=-Math.PI/2;
 const bellWaterMat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:waterUniform,
 vertexShader:'varying vec2 v;varying vec3 w;void main(){v=uv;w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
 fragmentShader:'varying vec2 v;varying vec3 w;uniform float time;void main(){vec2 p=w.xz;float a=p.x*12.+p.y*5.+time*1.6;float b=p.y*14.-p.x*4.+time*1.27;float c=p.x*25.+p.y*21.-time*2.3;float d=p.x*40.-p.y*32.+time*3.1;vec3 n=normalize(vec3(.15*cos(a)+.09*cos(b)+.027*cos(c)+.020*cos(d),1.,.07*cos(a)+.16*cos(b)+.022*cos(c)-.025*cos(d)));vec3 eye=normalize(cameraPosition-w);float fresnel=pow(1.-abs(dot(n,eye)),3.);vec3 r=reflect(-normalize(vec3(.28,.88,.39)),n);float glint=pow(max(0.,dot(r,eye)),28.);float wav=.5+.5*sin(a+sin(b)*.7);float shine=smoothstep(.80,.99,wav)*.17;vec3 col=mix(vec3(.006,.065,.075),vec3(.08,.40,.53),.28+fresnel*.54);col+=vec3(.32,.74,.84)*(glint*.85+shine);gl_FragColor=vec4(col,.47+.32*fresnel+.17*glint);}'});
 const bellWater=obj(bellSurfaceGeo,bellWaterMat,V(0,0,0),bellGroup);
 const bellWaterline=tube([...bellSurfacePts,bellSurfacePts[0]],.012,new T.MeshBasicMaterial({color:0x37d5db,transparent:true,opacity:.16}),bellGroup);
 
-// Soft sun rays in the water.
-let beamMat=new T.MeshBasicMaterial({color:0xbceefa,transparent:true,opacity:.018,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
-for(let i=0;i<6;i++){let o=obj(new T.ConeGeometry(2.7+rand()*2,22,12,1,true),beamMat,V(-9+i*3.1,12,-4+rand()*6),scene);o.rotation.z=.19+rand()*.13;o.rotation.x=.1}
-
+// Soft light shafts use a fading view-facing edge and depth falloff; never opaque cones.
+const seaRays=[];
+const seaRayMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:waterUniform,
+ vertexShader:'varying vec2 uv0;varying vec3 normal0,eye0;void main(){uv0=uv;vec4 mv=modelViewMatrix*vec4(position,1.);normal0=normalize(normalMatrix*normal);eye0=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
+ fragmentShader:'uniform float time;varying vec2 uv0;varying vec3 normal0,eye0;void main(){float edge=pow(abs(dot(normalize(normal0),normalize(eye0))),1.7);float fall=sin(3.14159*uv0.y);float shimmer=.8+.2*sin(uv0.x*21.+time*.26);gl_FragColor=vec4(.17,.50,.62,.028*edge*fall*shimmer);}'});
+for(let i=0;i<8;i++){let beam=obj(new T.ConeGeometry(3.9+rand()*3,20,40,1,true),seaRayMaterial,V(-36+i*8.8,12,-5+rand()*9),scene);beam.rotation.z=.15+rand()*.16;beam.rotation.x=.08;seaRays.push(beam);}
 // INTERIOR HOLD · reconstructed as a second playable vignette from Inside 20–33 s:
 // curved transverse ribs, square openings of bright blue water, dark steel and two bays.
 // Transition deliberately stands in for the unverified exact route between footage cuts.
+// The full dive footage shows two separate interior circuits. Lower + upper
+// route reconstructed as connected rooms; forward cabins and open cylinder
+// are a separate circuit reached from outside. Not survey coordinates.
 const hold=new T.Group();hold.position.set(220,3,0);hold.rotation.z=-.68;scene.add(hold);hold.updateMatrixWorld(true);
-const holdMat=mat(0x516a69,tex('aged-steel',2,2),tex('aged-steel-bump',2,2,false),.12),holdFloor=mat(0x83928a,tex('deck',2,2),tex('deck-bump',2,2,false),.08),holdRib=mat(0x7d9b83,tex('hull',2,1),tex('hull-bump',2,1,false),.12);
-box(9,.16,39,0,-.12,12,holdFloor,hold);
-const roofParts=new T.Group();hold.add(roofParts);const wallsUpper=new T.Group();hold.add(wallsUpper);
-for(let side of [-1,1]){
- for(let z of [-6,-3,0,3,6,9,12,15,18,21,24,27,30]){
-  // hull panels and rectangular access opening; light can shine through.
-  let h=.75;box(.16,h,2.91,side*4.42,h/2,z,holdMat,hold);
-  box(.16,1.05,2.91,side*4.42,3.02,z,holdMat,wallsUpper);
-  for(let zz of [z-1.03,z+1.03])box(.16,1.77,.85,side*4.42,1.65,zz,holdMat,wallsUpper);
-  for(let y of [.74,2.56])pipe([side*4.35,y,z-1.44],[side*4.35,y,z+1.44],.075,holdRib,y>1?wallsUpper:hold);
- }
+const holdPos=(x,y,z)=>hold.localToWorld(V(x,y,z));
+const roofParts=new T.Group(),wallsUpper=new T.Group();hold.add(roofParts,wallsUpper);
+const skyShafts=[];
+const fallbackHold=new T.Group();hold.add(fallbackHold);
+const fallbackSteel=mat(0x516a69,tex('aged-steel',2,2),tex('aged-steel-bump',2,2,false),.10);
+applyPBR(fallbackSteel,'steel');
+for(const [x,y,z,w,h,d] of interiorSolids) box(w,h,d,x,y,z,fallbackSteel,fallbackHold);
+assetLoader.load('./models/full-interior.glb',data=>{
+  blendHold=data.scene;blendHold.name='Full footage interior';hold.add(blendHold);
+  blendHold.traverse(o=>{
+   if(o.name.startsWith('HIGH_'))blendHoldHigh.push(o);
+   if(o.isMesh){const m=o.material;m.side=T.DoubleSide;o.castShadow=true;o.receiveShadow=true;
+     const n=m.name||'';
+     if(n.includes('Water beyond')){m.emissive.setHex(0x319bb7);m.emissiveIntensity=1.7;m.roughness=.99;}
+     else {applyPBR(m,n.includes('Sediment')?'deck':'steel',n.includes('Oxide')?0xaa927d:n.includes('Dark')?0x526361:0xb5c6b9);m.normalScale.set(1.05,1.05);}
+   }
+  });fallbackHold.removeFromParent();console.info('Full footage interior loaded',blendHoldHigh.length);
+},undefined,e=>console.warn('Full interior unavailable; using matched collision geometry',e));
+for(const [x,y,z,power] of interiorLamps){
+ let lamp=new T.PointLight(0x76d8eb,power*2.2,11,1.55);lamp.position.set(x,y,z);hold.add(lamp);
 }
-for(let z of [-6.7,-4,-1.4,1.4,4,6.7,9.4,12,14.7,17.3,20,22.7,25.4,28,30.7]){for(let side of [-1,1])tube([[side*4.38,.14,z],[side*4.27,1.8,z],[side*4.20,2.5,z],[side*3.76,3.24,z]],.12,holdRib,hold);
- tube([[-4.38,.14,z],[-4.27,2.45,z],[-3.2,4.3,z],[0,5.0,z],[3.2,4.3,z],[4.27,2.45,z],[4.38,.14,z]],.13,holdRib,roofParts);
- for(let x of [-3.55,3.55])pipe([x,.15,z],[Math.sign(x)*4.26,2.1,z],.068,rust,hold);
+// Open water is visible beyond the unsealed cylinder's rim. This plane lies
+// outside the playable shaft and is not a roof or trapped air surface.
+for(const x of [11.41,18.59])for(const z of [-.4,4.2,8.1]){
+ let disk=new T.Mesh(new T.CircleGeometry(.185,32),new T.MeshBasicMaterial({color:0x71cbea,side:T.DoubleSide,fog:false}));disk.rotation.y=Math.PI/2;disk.position.set(x,2.52,z);hold.add(disk);blendHoldHigh.push(disk);
 }
-// Simple curved low-poly roof, invisible in overview to keep the diver readable.
-const archCross=[[-4.4,2.8],[-3.9,3.9],[-2.8,4.65],[0,5.1],[2.8,4.65],[3.9,3.9],[4.4,2.8]];
-for(let i=0;i<archCross.length-1;i++){let a=archCross[i],b=archCross[i+1],w=Math.hypot(b[0]-a[0],b[1]-a[1]);let o=box(w,.12,39,(a[0]+b[0])/2,(a[1]+b[1])/2,12,holdMat,roofParts);o.rotation.z=Math.atan2(b[1]-a[1],b[0]-a[0])}
-// split bulkhead with wide rectangular opening; a second compartment is traversable
-for(let z of [-7.36,.16,8.1,17.0,25.5,31.45]){for(let x of [-3.15,3.15]){box(2.5,.9,.18,x,.45,z,holdMat,hold);box(2.5,3,.18,x,2.4,z,holdMat,wallsUpper);}
- box(3.8,.60,.18,0,3.60,z,holdMat,roofParts);
- for(let x of [-1.91,1.91])pipe([x,.1,z],[x,3.32,z],.09,rim,hold)}
-for(let z of [-4.7,3.2,10.5,19.0])for(let j=0;j<3;j++){let o=cylinder(.19,.19,1.7,-3.45+j*.42,.32,z,rust,hold,12);o.rotation.x=Math.PI/2}
-// Turquoise water seen through the openings; the blue patches align behind the physical steel cutouts.
-for(let side of [-1,1]){let m=new T.MeshBasicMaterial({color:0x397c9a,side:T.DoubleSide});for(let z of [-6,-3,0,3,6,9,12,15,18,21,24,27,30]){let o=obj(new T.PlaneGeometry(1.35,1.85),m,V(side*4.57,1.65,z),hold);o.rotation.y=Math.PI/2;wallsUpper.add(o);}}
-// Blender-exported replacement shell with overhead openings and real depth.
-const fallbackHoldPieces=[...hold.children.filter(o=>o!==roofParts&&o!==wallsUpper),...roofParts.children,...wallsUpper.children];
-assetLoader.load('./models/hold-interior-runtime.glb',data=>{
-  blendHold=data.scene;blendHold.name='Blender hold';hold.add(blendHold);
-  blendHold.traverse(o=>{if(o.name.startsWith('HIGH_'))blendHoldHigh.push(o);if(o.isMesh){const m=o.material;m.side=T.DoubleSide;o.castShadow=true;o.receiveShadow=true;const name=m.name||'';if(name.includes('Corroded')||name.includes('Oxide')||name.includes('Thick welded')||name.includes('Sediment'))applyPBR(m,name.includes('Sediment')?'deck':'steel',name.includes('Oxide')?0xb89b86:name.includes('Thick')?0xb4c2be:0xffffff);if(name.includes('Water beyond')){m.emissive.setHex(0x60bfff);m.emissiveIntensity=1.7;}}});
-  for(const o of fallbackHoldPieces)o.removeFromParent();
-  console.info('Blender hold loaded',blendHoldHigh.length);
-},undefined,e=>console.warn('Blender hold unavailable; retaining original model',e));
-let entryDetailLoaded=false;
-assetLoader.load('./models/entry-details.glb',data=>{
- hold.add(data.scene);
- data.scene.traverse(o=>{if(o.name.startsWith('HIGH_'))blendHoldHigh.push(o);if(o.isMesh){o.castShadow=true;o.receiveShadow=true;applyPBR(o.material,o.material.name.includes('Sediment')?'deck':'steel',o.material.name.includes('Oxide')?0xc9ad91:0xffffff);}});
- entryDetailLoaded=true;console.info('Footage-inspired entry details loaded');
-},undefined,e=>console.warn('Entry detail fallback',e));
-
- // light through cutouts
-for(let [x,z] of [[-4.1,-3.1],[4.1,3.1],[-4.1,6.0],[4.1,11.5],[-4.1,15],[4.1,21.6],[-4.1,28.5]]){let m=new T.MeshBasicMaterial({color:0x62d5ed,transparent:true,opacity:.026,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});let b=obj(new T.ConeGeometry(1.4,5,16,1,true),m,V(x*.62,2.1,z),hold);b.rotation.z=x<0?-1.25:1.25;let light=new T.PointLight(0x74d8e9,13,8,1.6);light.position.set(x,2.3,z);hold.add(light)}
-applyPBR(holdMat,'steel');applyPBR(holdFloor,'deck');applyPBR(holdRib,'steel',0xc0c9bb);const shaftUniform={clock:waterUniform.time};
-const shaftMat=new T.ShaderMaterial({uniforms:shaftUniform,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
-vertexShader:'varying vec2 vUv; varying vec3 vN,vEye;void main(){vUv=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vEye=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
-fragmentShader:'uniform float clock;varying vec2 vUv;varying vec3 vN,vEye;void main(){float edge=pow(abs(dot(normalize(vN),normalize(vEye))),.6);float h=smoothstep(0.,.19,vUv.y)*(1.-smoothstep(.82,1.,vUv.y));float motion=.78+.22*sin(vUv.x*26.+clock*.45+vUv.y*6.);gl_FragColor=vec4(.18,.68,.89,.09*edge*h*motion);}'});
-const skyShafts=[];for(const z of [-6,5.3,9,27]){
- const shaft=obj(new T.ConeGeometry(1.50,3.85,32,1,true),shaftMat,V(0,2.02,z),hold);
- shaft.rotation.z=.12;skyShafts.push(shaft);
- const lamp=new T.SpotLight(0x69d6ff,z===9?10:36,8,.38,.86,1.2);hold.add(lamp,lamp.target);lamp.position.set(0,4.78,z);lamp.target.position.set(-.6,.15,z+.3);
+const cylinderDaylight=new T.Mesh(new T.CircleGeometry(3.65,64),new T.MeshBasicMaterial({color:0x8acbf0,side:T.DoubleSide,fog:false}));
+cylinderDaylight.rotation.x=-Math.PI/2;cylinderDaylight.position.set(15,7.5,12.6);hold.add(cylinderDaylight);blendHoldHigh.push(cylinderDaylight);
+const cylinderGlow=new T.PointLight(0x9cdefb,19,10,1.5);cylinderGlow.position.set(15,6.95,12.6);hold.add(cylinderGlow);
+for(const [x,y,z] of [[0,3.95,4.65],[0,7.9,28.8],[0,7.9,7.6]]){
+ const lamp=new T.SpotLight(0x8ecbdf,38,10,.57,.75,1.6);lamp.position.set(x,y,z);lamp.target.position.set(x-.4,y-3.2,z+.2);hold.add(lamp,lamp.target);
 }
-const holdLight=new T.PointLight(0x97e5ed,9,10,1.5);holdLight.position.set(0,3.2,.4);hold.add(holdLight);
-const interiorFill=new T.HemisphereLight(0xd0f0f1,0x6e8d83,2.5);scene.add(interiorFill);
-for(let z of [10,18,27]){let light=new T.PointLight(0x9cebf1,z===18?2:9,9,1.6);light.position.set(0,3.0,z);hold.add(light)}
-// Original playable machinery bay: curved pipes, engine blocks and gauges.
-for(let side of [-1,1]){let x=side*2.75;box(1.9,.30,4.8,x,.17,13,holdRib,hold);box(1.55,1.0,3.3,x,.82,13.0,metal,hold);
- for(let j=0;j<4;j++){let zz=11.85+j*.73;cylinder(.36,.42,.72,x,1.56,zz,rust,hold,16);cylinder(.42,.42,.09,x,1.97,zz,rim,hold,16);pipe([x-side*.07,1.9,zz],[side*3.8,2.55,zz],.09,rust,hold)}
- tube([[x,1.3,10],[x,2.4,10.6],[x,2.5,15.2],[side*3.5,1.4,15.6]],.15,holdRib,hold);
- for(let j=0;j<3;j++){let zz=19.2+j*.75;let tank=cylinder(.50,.50,2.3,side*3.1,1.2,zz,holdRib,hold,20);cylinder(.16,.18,.15,side*3.1,2.43,zz,rust,hold)}
+const interiorFill=new T.HemisphereLight(0xc4e5ef,0x344f46,.18);scene.add(interiorFill);
+const inRange=(a,lo,hi)=>a>=lo&&a<=hi;
+function holdBlocked(q){
+ const a=.17;
+ const lower=inRange(q.x,-4.16,4.16)&&inRange(q.z,-7.13,31.12)&&inRange(q.y,.27,4.48);
+ const upper=inRange(q.x,-4.16,4.16)&&inRange(q.z,6.34,31.12)&&inRange(q.y,4.05,8.04);
+ const cabin=inRange(q.x,11.47,18.53)&&inRange(q.z,-4.12,10.67)&&inRange(q.y,.27,3.43);
+ const rr=q.y<4.4?2.07:q.y<5.8?2.07-(q.y-4.4)*.38:1.57-(q.y-5.8)*.19;
+ const funnel=inRange(q.y,.27,6.54)&&Math.hypot(q.x-15,q.z-12.6)<rr;
+ if(!(lower||upper||cabin||funnel))return true;
+ return interiorSolids.some(([x,y,z,w,h,d])=>Math.abs(q.x-x)<w/2+a&&Math.abs(q.y-y)<h/2+a&&Math.abs(q.z-z)<d/2+a);
 }
-for(let z of [10,15.6,19.0,24.5]){let y=3.18;pipe([-4.2,y,z],[4.2,y,z],.085,rust,roofParts)}
-let gauge=new T.Group();hold.add(gauge);gauge.position.set(2.75,1.45,13.0);let face=cylinder(.29,.29,.095,0,0,0,rim,gauge,20);face.rotation.x=Math.PI/2;let bezel=obj(new T.TorusGeometry(.29,.035,8,22),rim,V(0,0,.05),gauge);pipe([0,0,.06],[.16,.11,.06],.025,dark,gauge);
-// The far bay is a lightwell, not a second air pocket. User's actual air-pocket
-// scene remains exclusively in the capped side-entry cylinder.
-const endMat=new T.MeshStandardMaterial({color:0x2b4b47,roughness:.9,side:T.DoubleSide});applyPBR(endMat,'steel');
-for(const side of [-1,1])box(1.15,2.9,.25,side*1.65,1.67,31.27,endMat,hold);
-box(2.18,.56,.25,0,3.39,31.27,endMat,hold);box(2.18,.65,.25,0,.32,31.27,endMat,hold);
-box(2.10,2.05,.02,0,1.70,31.50,new T.MeshBasicMaterial({color:0x39b2d1,side:T.DoubleSide}),hold);
-let endLight=new T.PointLight(0x67d8fc,19,7,1.6);endLight.position.set(0,2.0,30.7);hold.add(endLight);
-hold.traverse(o=>{if(o.isMesh && !o.material.transparent && o.material.type==='MeshStandardMaterial'){o.castShadow=true;o.receiveShadow=true;}});const holdPos=(x,y,z)=>hold.localToWorld(V(x,y,z));
+function routeLabel(q){
+ if(q.x>8){if(q.z>=10.7)return 'Smokestack · rise to the circular mouth';if(q.z>=7.5)return 'Forward · access vestibule';if(q.z>=2.6)return 'Forward · workbench and portholes';return 'Forward · ribbed cabin';}
+ if(q.y>4.30){if(q.z>25.7)return 'Upper deck · ladder well (turn back)';if(q.z>20.3)return 'Upper deck · dark rail passage';if(q.z>12.1)return 'Upper deck · partitioned rooms';return 'Upper deck · return hatch';}
+ if(q.z>25.5)return 'Lower deck · machinery lightwell (rise through hatch)';
+ if(q.z>17)return 'Lower deck · dark service room';if(q.z>8.1)return 'Lower deck · tanks and catwalk';
+ if(q.z>.2)return 'Lower deck · ribbed lightwell';return 'Lower deck · aft entry';
+}
 
 // Visible scuba character with articulated fins, animated bubbles.
 let diver=new T.Group(),body=new T.Group();scene.add(diver);diver.add(body);
@@ -509,6 +507,95 @@ assetLoader.load('./models/ray.glb',data=>{
  for(const clip of data.animations)mixer.clipAction(clip).play();
  blendMixers.push(mixer);console.info('Blender ray loaded',data.animations.length);
 },undefined,e=>console.warn('Blender ray unavailable; retaining original model',e));
+// Original Blender-authored fauna: timed, non-objective sightings, no automatic
+// contact with wildlife. Keep all encounter state local to the game.
+const animals={sting:[],turtle:[],pelagic:[],whale:[],dolphin:[],nurse:[],reef:[]};
+for(const [kind,file,n] of [['sting','stingray',3],['turtle','sea-turtle',1],['pelagic','pelagic-jack',11],['whale','rare-whale',1],['dolphin','bottlenose-dolphin',3],['nurse','nurse-shark',1],['reef','reef-shark',1]]){
+ assetLoader.load('./models/'+file+'.glb',data=>{
+  for(let i=0;i<n;i++){
+   const root=new T.Group(),model=data.scene.clone(true);root.add(model);scene.add(root);root.visible=false;
+   model.traverse(o=>{if(o.isMesh){o.material.side=T.DoubleSide;o.castShadow=false;o.receiveShadow=true;}});
+   const mix=new T.AnimationMixer(model);for(const clip of data.animations){const action=mix.clipAction(clip).play();action.time=(i*.31)%clip.duration;action.timeScale=kind==='turtle'?.81:kind==='whale'?.52:kind==='nurse'?.75:kind==='reef'?.86:kind==='sting'?.83+(i*.09):.98+(i%4)*.13;}
+   root.scale.setScalar(kind==='sting'?[.75,.92,.82][i]:kind==='turtle'?.83:kind==='whale'?2.15:kind==='dolphin'?[.86,.78,.72][i]:kind==='nurse'?.83:kind==='reef'?.78:.68+(i%4)*.10);
+   animals[kind].push({root,mix});
+  }console.info('Marine model loaded',file,n,data.animations.length);
+ },undefined,e=>console.warn('Optional wildlife model unavailable',file,e));
+}
+let marineEvents=[],marineActive=null;
+const marineElapsed=()=>tankState.initial-tankState.remaining;
+function resetMarine(){marineEvents=createMarineSchedule();marineActive=null;ray.visible=false;for(const group of Object.values(animals))for(const {root} of group)root.visible=false;}
+function orientMarine(root,pos,direction,roll=0){
+ if(direction.lengthSq()>.00001){let bearing=Math.atan2(-direction.x,-direction.z);root.rotation.set(Math.atan2(direction.y,Math.hypot(direction.x,direction.z)),bearing,roll,'YXZ');}
+ root.position.copy(pos);
+}
+function safeExterior(p,pad=1.1){
+ if(p.y<.22||p.y>SURFACE_Y-1)return false;
+ const q=lpos(p);return !(q.x>-55-pad&&q.x<23+pad&&Math.abs(q.z-hullCenter(q.x))<6.6+pad&&q.y>-5.8-pad&&q.y<8.1+pad);
+}
+function prepareEncounter(e){
+ // Broad paths run parallel to the hull, primarily out in the open side.
+ // Rays approach gently from the sand rather than chasing or touching players.
+ const sign=player.z>=0?1:-1,sideZ=sign*T.MathUtils.clamp(Math.abs(player.z)+7,16,36);
+ const centerX=T.MathUtils.clamp(player.x,-46,27);let a,b;
+ if(e.kind==='ray-greeting'){
+   const dir=V(-Math.sin(yaw),0,-Math.cos(yaw));
+   const candidates=Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;return player.clone().add(V(Math.cos(a)*4.5,0,Math.sin(a)*4.5));});
+   candidates.forEach(p=>p.y=T.MathUtils.clamp(player.y-.75,.55,5.8));
+   const valid=candidates.filter(p=>safeExterior(p,1.4)).sort((p,q)=>q.clone().sub(player).dot(dir)-p.clone().sub(player).dot(dir));
+   const near=valid[0];
+   if(!near)return false;
+   const lateral=near.clone().sub(player).normalize();let tangent=V(-lateral.z,0,lateral.x);
+   a=near.clone().addScaledVector(tangent,-7);b=near.clone().addScaledVector(tangent,7);
+   if(!safeExterior(a)||!safeExterior(b)){a=near.clone().addScaledVector(lateral,9);b=near.clone().addScaledVector(lateral,3).addScaledVector(tangent,7);}
+   if(!Array.from({length:13},(_,i)=>marinePoint([a,near,b],i/12)).every(p=>safeExterior(p,1.4)))return false;
+   e.path=[a,near,b];return true;
+ }
+ const depth=e.kind==='whale'?15.5:e.kind==='dolphin'?Math.min(18,Math.max(13,player.y+6)):e.kind==='nurse'?1.25:e.kind==='reef'?T.MathUtils.clamp(player.y+1,3,12):e.kind==='turtle'?T.MathUtils.clamp(player.y+1.1,3.3,13.5):T.MathUtils.clamp(player.y+4,5.5,15);
+ const far=e.kind==='whale'?sign*T.MathUtils.clamp(Math.abs(player.z)+19,25,47):e.kind==='dolphin'?sign*T.MathUtils.clamp(Math.abs(player.z)+12,21,39):sideZ;
+ let len=e.kind==='whale'?64:e.kind==='dolphin'?57:e.kind==='reef'?35:e.kind==='pelagic'?43:26;
+ a=V(centerX-len*.5,depth,far);b=V(centerX+len*.5,depth+(e.kind==='turtle'?.6:0),far+sign*2);
+ if(Math.random()<.5){let t=a;a=b;b=t;}
+ e.path=[a,a.clone().lerp(b,.5).add(V(0,.4,sign*1.3)),b];return true;
+}
+function marinePoint(path,u){
+ return path[0].clone().multiplyScalar((1-u)**2).addScaledVector(path[1],2*u*(1-u)).addScaledVector(path[2],u*u);
+}
+function updateMarine(dt){
+ const outside=zone==='deck',running=playing&&outside,elapsed=marineElapsed();
+ for(const group of Object.values(animals))for(const {root} of group)root.visible=false;
+ ray.visible=false;
+ if(!outside)return;
+ // Regular bottom rays remain on separate, gently curved sand-side routes.
+ for(let i=0;i<Math.min(2,animals.sting.length);i++){
+  const {root,mix}=animals.sting[i];
+  const k=elapsed*.075+i*2.8;
+  let x=-18+29*Math.cos(k),z=(i===0?1:-1)*(18.4+4.1*Math.sin(k));
+  let p=V(x,.75+.30*Math.sin(k*1.4+i),z),dir=V(-29*Math.sin(k),.05,(i===0?1:-1)*4.1*Math.cos(k));
+  if(safeExterior(p)){root.visible=true;orientMarine(root,p,dir,.035*Math.sin(k*2));if(running)mix.update(dt);}
+ }
+ if(marineActive){
+  const e=marineActive,u=(elapsed-e.started)/e.span;
+  if(u>=1){e.done=true;marineActive=null;}
+  else if(running){
+   const p=marinePoint(e.path,Math.max(0,u)),n=marinePoint(e.path,Math.min(1,u+.025)),d=n.sub(p).normalize();
+   const groups=e.kind==='ray-greeting'?[animals.sting[2]]:e.kind==='eagle'?[]:animals[e.kind]||[];
+   if(e.kind==='eagle'){ray.visible=safeExterior(p);orientMarine(ray,p,d,.04*Math.sin(u*6));}
+   for(let i=0;i<groups.length;i++){const item=groups[i];if(!item)continue;const {root,mix}=item;
+    let q=p.clone();if(e.kind==='pelagic'){let side=V(-d.z,0,d.x);q.addScaledVector(side,((i%4)-1.5)*1.07).addScaledVector(d,Math.floor(i/4)*1.45-1.5);q.y+=(i%3-1)*.59+.15*Math.sin(elapsed*1.8+i);}
+    if(e.kind==='dolphin'){q.addScaledVector(d,-i*4.2).addScaledVector(V(-d.z,0,d.x),i===1?-2.4:i===2?2.6:0);q.y+=.4*Math.sin(u*8+i);}
+    if(e.kind==='nurse')q.y+=.16*Math.sin(u*6);
+    if(e.kind==='ray-greeting')q.y+=Math.sin(u*Math.PI)*.44;
+    if(e.kind==='turtle')q.y+=Math.sin(u*Math.PI*2)*.24;
+    if(safeExterior(q,e.kind==='whale'?3:1)){root.visible=true;orientMarine(root,q,d,e.kind==='pelagic'?.035*Math.sin(elapsed*1.6+i):.025*Math.sin(u*6));mix.update(dt);}
+   }
+  }
+ }
+ if(!marineActive&&running&&!fullMap){
+  for(const e of marineEvents)if(!e.done&&elapsed>=e.at+100)e.done=true;
+  for(const next of marineEvents.filter(e=>!e.done&&elapsed>=e.at&&elapsed<e.at+100).sort((a,b)=>Number(b.kind==='whale'||b.kind==='dolphin')-Number(a.kind==='whale'||a.kind==='dolphin')||a.at-b.at)){if(prepareEncounter(next)){next.started=elapsed;marineActive=next;break;}}
+ }
+}
+
 
 
 const tasks=[
@@ -525,7 +612,7 @@ const tasks=[
  {title:'Light the tree',icon:'✦',p:holdPos(-2.74,1.2,5.0),holiday:true,zone:'hold',detail:'The tree lights up. Merry Christmas from the Kittiwake!'},
  {title:'Bow anchor chain',icon:'⚓',p:wpos(-43,1.1,10.8),detail:'From bow to stern: the forward deck is an approximate recreation of the rescue ship.'},
  {title:'Bridge wheel',icon:'☸',p:wpos(-33.1,6.7,6.2),detail:'The open bridge and wheelhouse mark the forward superstructure.'},
- {title:'Engine bay',icon:'⚙',p:holdPos(0,1.6,13),zone:'hold',detail:'Pipes, engine blocks and pressure gauges fill the machinery bay.'},
+ {title:'Engine bay',icon:'⚙',p:holdPos(0,1.6,13),zone:'hold',detail:'Round-ended tanks, punched access plates, corrosion and a raised side catwalk echo the actual machinery room.'},
  {title:'Air pocket',icon:'◉',p:bellPos(0,3.35,0),zone:'bell',surface:true,detail:'You reached the trapped waterline in the enclosed chamber. Exact chamber placement is an artistic approximation.'},
  {title:'Enclosed air chamber',icon:'◉',p:bellExit,detail:'An original side-entry chamber inspired by the Air Pocket footage; distinct from the open funnel.'},
  {title:'Christmas bell',icon:'♫',p:jinglePos,zone:'bell',holiday:true,hidden:true,hint:'Enter the enclosed air chamber and look just above the turquoise waterline. Follow the warm glint.',detail:'You found the little Christmas bell inside the enclosed air chamber!'},
@@ -533,55 +620,109 @@ const tasks=[
 ];
 let found=new Set(),selected=0,playing=false,first=false,trim=false,light=true,zone='deck',journal='dive',fullMap=false;
 const entries=[
- {name:'Aft hatch',poly:hatch,deck:wpos(-.06,.8,-.69),inside:holdPos(0,1.4,-6.1),yaw:Math.PI},
- {name:'Guarded rescue hatch',poly:hatch2,deck:wpos(10.05,.8,-2.08),inside:holdPos(0,1.4,2.0),yaw:Math.PI},
- {name:'Stern hatch',poly:hatch3,deck:wpos(17.7,.8,-4.5),inside:holdPos(0,1.4,10.0),yaw:Math.PI},
- {name:'Forward hatch',poly:hatchBow,deck:wpos(-40.8,.8,10.25),inside:holdPos(0,1.4,21.0),yaw:Math.PI},
- {name:'Open funnel',deck:funnelMouth,inside:holdPos(0,1.4,12.2),yaw:Math.PI,funnel:true},
+ {name:'Aft hatch',poly:hatch,deck:wpos(-.06,.8,-.69),inside:holdPos(0,1.4,-6.1),yaw:Math.PI,circuit:'aft'},
+ {name:'Guarded rescue hatch',poly:hatch2,deck:wpos(10.05,.8,-2.08),inside:holdPos(0,6.12,7.5),yaw:Math.PI,circuit:'aft'},
+ {name:'Stern hatch',poly:hatch3,deck:wpos(17.7,.8,-4.5),inside:holdPos(0,1.4,28.9),yaw:0,circuit:'aft'},
+ {name:'Forward cabin door',deck:wpos(-39.15,1.44,6.7),inside:holdPos(15,1.4,-3.4),yaw:Math.PI,circuit:'forward'},
+ {name:'Smokestack (open funnel)',deck:funnelMouth,inside:holdPos(15,5.9,12.6),yaw:0,funnel:true,circuit:'forward'},
  {name:'Enclosed air chamber',bell:true,deck:bellExit,inside:bellInside}];
-const funnelEntry=entries.find(e=>e.funnel),bellEntry=entries[entries.length-1];function nearbyEntry(){if(zone==='bell')return bellEntry;return entries.filter(e=>zone==='deck'||!e.bell).sort((a,b)=>(zone==='deck'?player.distanceTo(a.deck):player.distanceTo(a.inside))-(zone==='deck'?player.distanceTo(b.deck):player.distanceTo(b.inside)))[0]}
+const funnelEntry=entries.find(e=>e.funnel),bellEntry=entries[entries.length-1];function nearbyEntry(){if(zone==='bell')return bellEntry;return entries.filter(e=>zone==='deck'||(!e.bell&&e.circuit===(hold.worldToLocal(player.clone()).x>8?'forward':'aft'))).sort((a,b)=>(zone==='deck'?player.distanceTo(a.deck):player.distanceTo(a.inside))-(zone==='deck'?player.distanceTo(b.deck):player.distanceTo(b.inside)))[0]}
 function entryTarget(entry=nearbyEntry()){return zone==='deck'?entry.deck:entry.inside}
 const shipCenter=wpos(-16,0,hullCenter(-16));
 const mapStops=[
  {label:'Bow',p:wpos(-45,3.0,9.5),target:wpos(-43,1,10.8)},
  {label:'Bridge',p:wpos(-31.8,6.5,5.1),target:wpos(-33.1,6.7,6.2)},
+ {label:'Forward cabin',p:wpos(-40.5,2.75,6.7),target:wpos(-39.15,1.44,6.7)},
  {label:'Aft deck',p:wpos(.35,3.7,4.5),target:wpos(-.06,.8,-.69)},
  {label:'Rescue frame',p:wpos(12,3.2,-2.6),target:wpos(15.5,1.2,-3.1)},
- {label:'Open funnel',p:funnelApproach,target:funnelMouth},
+ {label:'Smokestack',p:funnelApproach,target:funnelMouth},
  {label:'Air chamber',p:bellViewSpawn,target:bellPos(0,2.8,0)}];
-for(let stop of mapStops){let b=document.createElement('button');b.className='mapStop';b.textContent='Dive at '+stop.label;b.onclick=()=>{if(!fullMap)return;player.copy(stop.p);vel.set(0,0,0);oldY=player.y;fullMap=false;first=stop.label==='Air chamber'||stop.label==='Open funnel';$('view').textContent=first?'Overview':'Diver view';pointToward(stop.target);cam.position.copy(player).add(V(0,7,7));notice(stop.label+' · explore at your own pace');canvas.focus()};$('mapStops').append(b)}
+for(let stop of mapStops){let b=document.createElement('button');b.className='mapStop';b.textContent='Dive at '+stop.label;b.onclick=()=>{if(!fullMap)return;player.copy(stop.p);vel.set(0,0,0);oldY=player.y;fullMap=false;first=stop.label==='Air chamber'||stop.label==='Smokestack';$('view').textContent=first?'Overview':'Diver view';pointToward(stop.target);cam.position.copy(player).add(V(0,7,7));notice(stop.label+' · explore at your own pace');canvas.focus()};$('mapStops').append(b)}
 
+const chartRooms=[
+ ['Aft entry / square hatch','Entry and ribbed lightwell','Tanks & catwalk','Dark service room','Machinery lightwell · rise'],
+ ['Return hatch','Partitioned rooms','Dark rail passage','Bright ladder well · sink'],
+ ['Ribbed cabin','Workbench / portholes','Access vestibule','Smokestack · rise to exit']
+];
+function updateInteriorChart(){
+ const q=hold.worldToLocal(player.clone());let circuit=q.x>8?2:q.y>4.3?1:0;
+ let index=circuit===2?(q.z>10.7?3:q.z>7.5?2:q.z>2.6?1:0):circuit===1?(q.z>25.7?3:q.z>20.3?2:q.z>12.1?1:0):(q.z>25.5?4:q.z>17?3:q.z>8.1?2:q.z>.2?1:0);
+ $('chartPosition').textContent=routeLabel(q);
+ for(const el of $('interiorChart').querySelectorAll('[data-room]'))el.classList.toggle('current',el.dataset.room===circuit+'-'+index);
+}
+for(let i=0;i<chartRooms.length;i++){const row=$('chartLine'+i);chartRooms[i].forEach((room,j)=>{let span=document.createElement('span');span.dataset.room=i+'-'+j;span.textContent=room;row.append(span);});}
+$('closeChart').onclick=()=>{$('interiorChart').classList.add('hidden');canvas.focus()};
 const portalPin=document.createElement('button');portalPin.className='pin portalPin';portalPin.textContent='↧';portalPin.setAttribute('aria-label','Enter or exit hold');portalPin.onclick=()=>transition();$('markerLayer').append(portalPin);const spawn=wpos(-13.5,10.4,17.4);let player=spawn.clone(),yaw=0,pitch=-.28,vel=V(0,0,0),orbit=0,camDist=12.7;
 function which(t){return t.zone||'deck'}
 function isAvailable(t){return which(t)===zone && (!t.surface||player.y>=bellWaterY-.20) && (!t.hidden || (t.oct!==undefined?revealed[t.oct]:t.p.distanceTo(player)<2.65))}
 function notice(s){$('status').textContent=s;$('status').classList.add('show');clearTimeout(notice.t);notice.t=setTimeout(()=>$('status').classList.remove('show'),3300)}
-function aim(i){fullMap=false;selected=i;let t=tasks[i];if(which(t)!==zone){let entry=zone==='bell'?bellEntry:zone==='deck'&&which(t)==='bell'?bellEntry:zone==='deck'?entries.filter(e=>!e.bell).sort((a,b)=>a.inside.distanceTo(t.p)-b.inside.distanceTo(t.p))[0]:entries.filter(e=>!e.bell).sort((a,b)=>a.deck.distanceTo(which(t)==='bell'?bellExit:t.p)-b.deck.distanceTo(which(t)==='bell'?bellExit:t.p))[0];pointToward(entryTarget(entry));notice('Swim to '+entry.name+'; press R when close.');return}
+function aim(i){fullMap=false;selected=i;let t=tasks[i];if(zone==='hold'&&which(t)==='hold'&&(hold.worldToLocal(t.p.clone()).x>8)!==(hold.worldToLocal(player.clone()).x>8)){pointToward(entryTarget());notice('This discovery is in the separate aft circuit. Return outside via the marked exit.');return}if(which(t)!==zone){let entry=zone==='bell'?bellEntry:zone==='deck'&&which(t)==='bell'?bellEntry:zone==='deck'?entries.filter(e=>!e.bell).sort((a,b)=>a.inside.distanceTo(t.p)-b.inside.distanceTo(t.p))[0]:entries.filter(e=>!e.bell).sort((a,b)=>a.deck.distanceTo(which(t)==='bell'?bellExit:t.p)-b.deck.distanceTo(which(t)==='bell'?bellExit:t.p))[0];pointToward(entryTarget(entry));notice('Swim to '+entry.name+'; press R when close.');return}
  if(t.hidden&&!found.has(i)&&!isAvailable(t)){notice(t.hint);return}pointToward(t.p);$('hint').textContent=t.title+' · swim closer';notice('Swim toward '+t.title)}
 function pointToward(p){let d=p.clone().sub(player);yaw=Math.atan2(-d.x,-d.z);pitch=Math.max(-.7,Math.min(.7,Math.asin(d.normalize().y)))}
 function updateJournal(){for(const t of tasks)t.button.style.display=!!t.holiday===(journal==='holiday')?'block':'none';$('diveTab').classList.toggle('selected',journal==='dive');$('holidayTab').classList.toggle('selected',journal==='holiday');let d=tasks.filter(t=>!t.holiday).length,h=tasks.length-d;let df=[...found].filter(i=>!tasks[i].holiday).length,hf=found.size-df;$('count').textContent=df+' / '+d;$('giftCount').textContent=hf+' / '+h;$('hearts').textContent='◆'.repeat(df)+'◇'.repeat(d-df)}
 $('diveTab').onclick=()=>{journal='dive';updateJournal()};$('holidayTab').onclick=()=>{journal='holiday';updateJournal()};
 for(let i=0;i<tasks.length;i++){let d=tasks[i];d.button=document.createElement('button');d.button.className='goal';d.button.innerHTML='<span class="icon">'+d.icon+'</span>'+d.title;d.button.onclick=()=>aim(i);$('goalList').append(d.button);d.pin=document.createElement('button');d.pin.className='pin';d.pin.textContent=d.icon;d.pin.title=d.title;d.pin.setAttribute('aria-label',d.title);d.pin.onclick=()=>{if(player.distanceTo(d.p)<2.0&&isAvailable(d))discover(i);else aim(i)};$('markerLayer').append(d.pin)}
 function chime(){try{let ctx=chime.ctx||(chime.ctx=new (window.AudioContext||window.webkitAudioContext)());ctx.resume();let t=ctx.currentTime;for(let [i,f] of [523.25,659.25,783.99].entries()){let o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+i*.075);g.gain.linearRampToValueAtTime(.055,t+i*.075+.035);g.gain.exponentialRampToValueAtTime(.001,t+i*.075+.4);o.connect(g).connect(ctx.destination);o.start(t+i*.075);o.stop(t+i*.075+.42)}}catch(e){}}
-function discover(i){let t=tasks[i];if(found.has(i)||!isAvailable(t))return;
+let tankState=newDive(),lastAirTick=performance.now(),warningTier=0;
+function paintAir(){
+ const seconds=tankState.remaining;
+ $('airTime').textContent=airTime(seconds);
+ $('airFill').style.width=(Math.max(0,seconds/tankState.initial)*100)+'%';
+ $('airMeter').setAttribute('aria-valuenow',String(Math.ceil(seconds)));
+ $('airMeter').setAttribute('aria-valuetext',airTime(seconds)+' air time remaining');
+ $('airMeter').classList.toggle('low',seconds<=60);
+ $('airMeter').classList.toggle('critical',seconds<=20);
+}
+function finishDive(result){
+ if(!playing)return;
+ const counts=[...found].filter(i=>!tasks[i].holiday).length;
+ const giftsFound=found.size-counts;
+ playing=false;vel.set(0,0,0);keys.clear();joy={x:0,y:0};rise=sink=false;
+ fullMap=false;$('interiorChart').classList.add('hidden');$('mapStops').classList.add('hidden');
+ $('doneBadge').textContent=result==='complete'?'✦ FIELD JOURNAL COMPLETE':result==='surfaced'?'✦ SAFELY BACK ABOVE':'✦ DIVE TIME EXPIRED';
+ $('doneTitle').textContent=result==='complete'?'Merry Christmas!':result==='surfaced'?'Back at the surface!':'Out of air.';
+ $('doneText').textContent=result==='complete'?'You completed the whole Christmas wreck challenge with '+airTime(tankState.remaining)+' left.':result==='surfaced'?'You made it to the surface with '+airTime(tankState.remaining)+' left.':'Your arcade air timer ran out. This dive is over.';
+ $('doneScore').textContent=counts+' / 13 wreck discoveries · '+giftsFound+' / 5 holiday goals';
+ $('done').classList.remove('hidden');$('keep').focus();
+ if(result==='complete')analyticsEvent('game_complete');
+}
+function tickAir(now){
+ const delta=Math.max(0,(now-lastAirTick)/1000);lastAirTick=now;
+ if(!playing||document.hidden)return;
+ tankState=advanceDive(tankState,delta);
+ paintAir();
+ if(tankState.status!=='active'){finishDive(tankState.status);return;}
+ const tier=tankState.remaining<=20?2:tankState.remaining<=60?1:0;
+ if(tier>warningTier){
+  warningTier=tier;
+  notice(tier===2?'CRITICAL AIR TIME · finish or reach open water now.':'One minute left! Finish the journal or head back outside to surface.');
+ }
+}
+function checkSurface(){
+ if(!playing||zone!=='deck'||player.y<SURFACE_Y-.06)return;
+ tankState=advanceDive(tankState,0,{surfaced:true});paintAir();finishDive(tankState.status);
+}
+document.addEventListener('visibilitychange',()=>{lastAirTick=performance.now();});
+function discover(i){let t=tasks[i];if(!playing||found.has(i)||!isAvailable(t))return;
  if(i===10&&![7,8,9].every(j=>found.has(j))){notice('Recover the two parcels and the missing star before lighting the tree.');journal='holiday';updateJournal();return}
  found.add(i);if(t.oct===0)analyticsEvent('reef_octopus_found');if(t.oct===1)analyticsEvent('sand_octopus_found');if(t.surface)analyticsEvent('air_pocket_reached');if(tasks.every((task,index)=>!task.holiday||found.has(index)))analyticsEvent('holiday_complete');if(i===4)cameraObj.visible=false;if(i>=7&&i<=9)gifts[i-7].visible=false;if(i===10)lightTree(true);if(i===16){jingle.visible=false;chime()}
  t.button.classList.add('found');t.pin.classList.add('got');t.pin.textContent='✓';updateJournal();notice(t.detail);if(t.holiday)chime();
- if(found.size===tasks.length){analyticsEvent('game_complete');setTimeout(()=>{$('done').classList.remove('hidden');playing=false},900);}
+ if(found.size===tasks.length){tankState=advanceDive(tankState,0,{complete:true});paintAir();finishDive(tankState.status);}
 }
 function nearest(){let a=tasks.map((t,i)=>({i,d:t.p.distanceTo(player)})).filter(t=>!found.has(t.i)&&isAvailable(tasks[t.i])).sort((a,b)=>a.d-b.d);return a[0]}
 function inspect(){if(!playing)return;let n=nearest();if(!n||n.d>2.0){notice('Swim closer and look for movement or a little glint.');return}discover(n.i)}
 let entryCooldown=0;
 function transition(entry=nearbyEntry(),auto=false){if(!playing)return;if(!entries.includes(entry))entry=nearbyEntry();let target=entryTarget(entry);if(!auto&&player.distanceTo(target)>2.5){fullMap=false;pointToward(target);notice('Swim close to '+entry.name+' first.');return}zone=zone==='deck'?(entry.bell?'bell':'hold'):'deck';fullMap=false;first=zone==='bell'||zone==='hold';$('view').textContent=first?'Overview':'Diver view';player.copy(zone!=='deck'?entry.inside:entry.bell?bellReturn:entry.funnel?funnelMouth.clone().add(V(0,.45,0)):entry.deck.clone().add(V(0,1.3,0)));oldY=player.y;vel.set(0,0,0);yaw=zone==='hold'?entry.yaw:0;pitch=-.12;if(zone==='bell'){pointToward(bellPos(0,3.0,-.30));pitch=Math.min(.45,pitch)}camDist=zone==='hold'?6.6:zone==='bell'?4.2:12.7;cam.position.copy(player).add(V(0,6,-3));entryCooldown=2;
  if(zone==='hold')analyticsEvent('inside_wreck');if(zone==='bell')analyticsEvent('air_chamber_entered');
- notice(zone==='hold'?'Inside! Look for light through overhead openings. Toggle Overview for a cutaway.':zone==='bell'?'Inside the enclosed air chamber! Rise toward the rippling waterline. R returns through its side opening.':'Back outside through '+entry.name+'.');canvas.focus();
+ $('interiorChart').classList.add('hidden');notice(zone==='hold'?'Inside! Ship map shows the game’s room sequence. Use Space to rise through an open ladder well; R exits at the marked hatch.':zone==='bell'?'Inside the enclosed air chamber! Rise toward the rippling waterline. R returns through its side opening.':'Back outside through '+entry.name+'.');canvas.focus();
 }
 $('zone').onclick=()=>transition();$('path').onclick=()=>{fullMap=false;pointToward(entryTarget());notice('Follow the teal hatch marker. Rise or sink to match it; press R when close.')};
-$('map').onclick=()=>{if(zone!=='deck'){first=false;$('view').textContent='Diver view';camDist=zone==='bell'?4.2:10;notice('Cutaway view: explore the chamber.');return}fullMap=!fullMap;first=false;$('view').textContent='Diver view';notice(fullMap?'Whole ship · choose a dive location or swim back to your diver.':'Back to your diver.');canvas.focus()};
+$('map').onclick=()=>{if(zone==='hold'){const chart=$('interiorChart');chart.classList.toggle('hidden');updateInteriorChart();return}if(zone!=='deck'){first=false;$('view').textContent='Diver view';camDist=4.2;notice('Cutaway view: explore the chamber.');return}fullMap=!fullMap;first=false;$('view').textContent='Diver view';notice(fullMap?'Whole ship · choose a dive location or swim back to your diver.':'Back to your diver.');canvas.focus()};
 
 function pointIn(p,poly){let x=p.x,z=p.z,c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){let a=poly[i],b=poly[j];if(((a[1]>z)!=(b[1]>z))&&(x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]))c=!c}return c}
-function collision(p){if(zone==='bell'){let q=bellLocal(p);if(q.y<.30||q.y>bellH+.13||Math.hypot(q.x,q.z)>bellR-.17)return true;return false}if(zone==='hold'){let q=hold.worldToLocal(p.clone());if(entryDetailLoaded&&q.z>-6.65&&q.z<-2.77&&Math.abs(q.x)>1.95)return true;if(q.x<-4.05||q.x>4.05||q.y<.30||q.y>3.75||q.z<-7.12||q.z>31.12)return true;if([[.16,-.5,3.5],[8.1,.35,3.45],[17.0,-.35,3.25],[25.5,.50,3.95]].some(([z,c,w])=>Math.abs(q.z-z)<.28&&Math.abs(q.x-c)>w/2-.23))return true;if(q.y<2.25&&q.z>10.45&&q.z<15.55&&Math.abs(q.x)>1.75)return true;if(q.y<2.65&&q.z>18.4&&q.z<21.4&&Math.abs(q.x)>2.45)return true;return false}if(p.y<.32||p.y>17.3||Math.abs(p.x)>78||Math.abs(p.z)>52)return true;const q=lpos(p);const bc=bellLocal(p);if(bc.y>.02&&bc.y<bellH+.35&&Math.hypot(bc.x,bc.z)<bellR+.1&&!(Math.abs(bc.x)<.78&&bc.z>bellR-.26&&bc.y>1.1&&bc.y<2.8))return true;if(q.y<.19&&q.y>-4.8&&pointIn(q,trace)&&!((entries.some(e=>e.poly&&pointIn(q,e.poly)))&&q.y>-1.36))return true;let fq=funnelLocal(p),fr=Math.hypot(fq.x,fq.z);if(fq.y>-.1&&fq.y<5.15&&fr>1.41&&fr<2.13)return true;if(q.y>-.1&&q.y<2.85&&pointIn(q,midFoot))return true;if([2.7,5.35,7.65].some((y,i)=>Math.abs(q.y-y)<.16&&pointIn(q,[midFoot,bridgeFoot,upperFoot][i])))return true;if(q.y>-.06&&q.y<.82&&Math.abs(q.x+3.15)<1.14&&Math.abs(q.z+.42)<.72)return true;if(q.y<.87&&q.y>0&&Math.hypot(q.x-1.9,q.z+1.34)<.43)return true;return false}
-function start(){zone='deck';journal='dive';first=false;fullMap=false;camDist=9.2;player.copy(spawn);oldY=player.y;cam.position.copy(player).add(V(3,6,9));vel.set(0,0,0);found.clear();cameraObj.visible=true;jingle.visible=true;gifts.forEach(g=>g.visible=true);revealed=[false,false];lightTree(false);$('section').textContent='Grand Cayman · aft working deck';$('zone').textContent='Enter hold · R';$('view').textContent='Diver view';for(let d of tasks){d.button.classList.remove('found');d.pin.classList.remove('got');d.pin.textContent=d.icon}updateJournal();$('intro').classList.add('hidden');$('done').classList.add('hidden');playing=true;pointToward(wpos(-32.0,4.0,7.4));canvas.focus()}
-$('start').onclick=()=>{start();analyticsEvent('dive_start')};$('reset').onclick=()=>{start();analyticsEvent('dive_start');analyticsEvent('dive_restart')};$('keep').onclick=()=>{$('done').classList.add('hidden');playing=true;canvas.focus()};$('inspect').onclick=inspect;
+function collision(p){if(zone==='bell'){let q=bellLocal(p);if(q.y<.30||q.y>bellH+.13||Math.hypot(q.x,q.z)>bellR-.17)return true;return false}if(zone==='hold')return holdBlocked(hold.worldToLocal(p.clone()));if(p.y<.32||p.y>SURFACE_Y+.30||Math.abs(p.x)>78||Math.abs(p.z)>52)return true;const q=lpos(p);const bc=bellLocal(p);if(bc.y>.02&&bc.y<bellH+.35&&Math.hypot(bc.x,bc.z)<bellR+.1&&!(Math.abs(bc.x)<.78&&bc.z>bellR-.26&&bc.y>1.1&&bc.y<2.8))return true;if(q.y<.19&&q.y>-4.8&&pointIn(q,trace)&&!((entries.some(e=>e.poly&&pointIn(q,e.poly)))&&q.y>-1.36))return true;let fq=funnelLocal(p),fr=Math.hypot(fq.x,fq.z);if(fq.y>-.1&&fq.y<5.15&&fr>1.41&&fr<2.13)return true;if(q.y>-.1&&q.y<2.85&&pointIn(q,midFoot))return true;if([2.7,5.35,7.65].some((y,i)=>Math.abs(q.y-y)<.16&&pointIn(q,[midFoot,bridgeFoot,upperFoot][i])))return true;if(q.y>-.06&&q.y<.82&&Math.abs(q.x+3.15)<1.14&&Math.abs(q.z+.42)<.72)return true;if(q.y<.87&&q.y>0&&Math.hypot(q.x-1.9,q.z+1.34)<.43)return true;return false}
+function start(){tankState=newDive();resetMarine();lastAirTick=performance.now();warningTier=0;warnTimer=0;rate=0;keys.clear();joy={x:0,y:0};rise=sink=false;paintAir();$('interiorChart').classList.add('hidden');zone='deck';journal='dive';first=false;fullMap=false;camDist=9.2;player.copy(spawn);oldY=player.y;cam.position.copy(player).add(V(3,6,9));vel.set(0,0,0);found.clear();cameraObj.visible=true;jingle.visible=true;gifts.forEach(g=>g.visible=true);revealed=[false,false];lightTree(false);$('section').textContent='Grand Cayman · aft working deck';$('zone').textContent='Enter hold · R';$('view').textContent='Diver view';for(let d of tasks){d.button.classList.remove('found');d.pin.classList.remove('got');d.pin.textContent=d.icon}updateJournal();$('intro').classList.add('hidden');$('done').classList.add('hidden');playing=true;pointToward(wpos(-32.0,4.0,7.4));canvas.focus()}
+$('start').onclick=()=>{start();analyticsEvent('dive_start')};$('reset').onclick=()=>{start();analyticsEvent('dive_start');analyticsEvent('dive_restart')};$('keep').onclick=()=>{start();analyticsEvent('dive_start');analyticsEvent('dive_restart')};$('inspect').onclick=inspect;
 $('view').onclick=()=>{fullMap=false;first=!first;$('view').textContent=first?'Overview':'Diver view';notice(first?'First-person dive':'Follow your diver');canvas.focus()};
 $('photo').onclick=()=>{renderDive();canvas.toBlob(blob=>{if(!blob){notice('Photo unavailable');return;}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Kittiwake-dive-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);notice('Photo saved without the HUD.');},'image/png');};$('cleanView').onclick=()=>{const on=document.body.classList.toggle('clean-view');$('cleanView').textContent=on?'Show HUD':'Clean view';canvas.focus()};$('light').classList.toggle('active',light);$('light').onclick=()=>{light=!light;$('light').classList.toggle('active',light);canvas.focus()};
 function toggleTrim(){trim=!trim;$('trim').classList.toggle('active',trim);$('trim').textContent=trim?'Trim on · C':'Trim · C';canvas.focus()}
@@ -598,28 +739,30 @@ function renderQuality(){const mobile=innerWidth<800||matchMedia('(pointer: coar
 $('quality').onclick=()=>{qualityMode=(qualityMode+1)%3;renderQuality();resize();canvas.focus();};
 function resize(){renderQuality();renderer.setSize(innerWidth,innerHeight,false);composer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}window.addEventListener('resize',resize);resize();
 let time=0,last=performance.now(),oldY=player.y,rate=0,warnTimer=0;
-function update(now){requestAnimationFrame(update);playingTick(now,playing);let dt=Math.min(.04,(now-last)/1000);last=now;time+=dt;waterUniform.time.value=time;for(let x of fans)x.fan.rotation.z=.06*Math.sin(time*1.1+x.phase);
-hold.visible=zone==='hold';ship.visible=zone!=='hold';waveSurface.visible=zone==='deck';bellShell.visible=zone!=='bell'||first;bellWater.visible=zone==='bell';bellWaterline.visible=zone==='bell';bellLamp.visible=zone==='bell';bellDoorLight.visible=zone==='bell';bowStar.visible=bowGift.visible=rescueGift.visible=zone==='deck';roofParts.visible=zone==='hold'&&first;wallsUpper.visible=zone==='hold'&&first;for(const o of blendHoldHigh)o.visible=zone==='hold'&&first;for(const shaft of skyShafts)shaft.visible=zone==='hold'&&first;for(const mixer of blendMixers)mixer.update(dt);interiorFill.visible=zone==='hold';interiorFill.intensity=.27;hemi.intensity=zone==='hold'?.68:zone==='bell'?.48:3.2;sun.intensity=zone==='hold'?.13:zone==='bell'?.17:3.1;renderer.toneMappingExposure=zone==='hold'?1.16:1.13;scene.fog.density=zone==='hold'?.024:zone==='bell'?.015:fullMap?.004:.020;scene.background.set(zone==='hold'?0x102e3c:zone==='bell'?0x102a32:0x317e9b);scene.fog.color.set(zone==='hold'?0x102e3c:zone==='bell'?0x102a32:0x317e9b);entryCooldown=Math.max(0,entryCooldown-dt); // cutaway view in overview, full curved ribs in diver view
+function update(now){requestAnimationFrame(update);tickAir(now);playingTick(now,playing);let dt=Math.min(.04,(now-last)/1000);last=now;time+=dt;waterUniform.time.value=time;for(let x of fans)x.fan.rotation.z=.06*Math.sin(time*1.1+x.phase);
+hold.visible=zone==='hold';ship.visible=zone!=='hold';waveSurface.visible=zone==='deck';bellShell.visible=zone!=='bell'||first;bellWater.visible=zone==='bell';bellWaterline.visible=zone==='bell';bellLamp.visible=zone==='bell';bellDoorLight.visible=zone==='bell';bowStar.visible=bowGift.visible=rescueGift.visible=zone==='deck';roofParts.visible=zone==='hold'&&first;wallsUpper.visible=zone==='hold'&&first;for(const o of blendHoldHigh)o.visible=zone==='hold'&&first;for(const shaft of skyShafts)shaft.visible=zone==='hold'&&first;for(const mixer of blendMixers)mixer.update(dt);interiorFill.visible=zone==='hold';interiorFill.intensity=.46;hemi.intensity=zone==='hold'?.68:zone==='bell'?.48:2.55;sun.intensity=zone==='hold'?.13:zone==='bell'?.17:2.7;renderer.toneMappingExposure=zone==='hold'?1.16:1.08;const shallow=T.MathUtils.clamp(player.y/SURFACE_Y,0,1);scene.fog.density=zone==='hold'?.024:zone==='bell'?.015:fullMap?.004:T.MathUtils.lerp(.023,.014,shallow);if(zone==='deck'){scene.background.copy(oceanDeep).lerp(oceanShallow,shallow);scene.fog.color.copy(scene.background);}else{scene.background.set(zone==='hold'?0x102e3c:0x102a32);scene.fog.color.copy(scene.background);}for(const beam of seaRays)beam.visible=zone==='deck'&&!fullMap;entryCooldown=Math.max(0,entryCooldown-dt); // cutaway view in overview, full curved ribs in diver view
 for(let i=0;i<2;i++){let o=[oct1,oct2][i],d=player.distanceTo(octBase[i]);if(zone==='deck'&&d<2.35&&light)revealed[i]=true;let target=octBase[i].clone().add(i===0?V(-.32,.06,.16):V(.01,.05,-.45));o.position.lerp(revealed[i]?target:octBase[i],dt*2.1);o.visible=revealed[i];}
 for(let i=0;i<gifts.length;i++){let o=gifts[i];o.visible=!found.has(i+7)&&(i===2?zone==='hold':zone==='deck');o.rotation.y+=dt*.30;o.position.y=giftBase[i].y+Math.sin(time*1.75+i)*.026;}
 holidayBulbs.forEach((b,i)=>b.scale.setScalar(.92+.15*Math.sin(time*3+i*.66)));bowStar.rotation.y=time*.26;jingle.rotation.z=.10*Math.sin(time*1.9);jingle.visible=zone==='bell'&&!found.has(16)&&player.distanceTo(jinglePos)<1.65;
-ray.visible=zone==='deck';let a=time*.13;ray.position.set(7+Math.cos(a)*12,5.0+Math.sin(a*.9)*1.3,Math.sin(a)*9);ray.rotation.y=Math.atan2(Math.sin(a),-Math.cos(a));for(let {wing,side} of wings)wing.rotation.z=side*Math.sin(time*2.7)*.27;
-let loc=lpos(player);upperRoof.visible=!(zone==='deck'&&!first&&!fullMap&&loc.y>5.35&&loc.y<7.8&&pointIn(loc,upperFoot));bridgeRoof.visible=!(zone==='deck'&&!first&&!fullMap&&loc.y>2.7&&loc.y<5.5&&pointIn(loc,bridgeFoot));$('goals').classList.toggle('hidden',fullMap);let roomZ=player.z-hold.position.z,nearestHatch=nearbyEntry(),nearestDist=player.distanceTo(entryTarget(nearestHatch));
-$('section').textContent=zone==='bell'?'Enclosed air chamber · '+(player.y>bellWaterY?'above the waterline':'below the waterline'):zone==='hold'?'Below deck · '+(roomZ>25.5?'lightwell bay':roomZ>17?'dark machinery passage':roomZ>8?'engine bay':roomZ>0?'open lightwell':'ribbed access bay'):(loc.x<-38?'Grand Cayman · bow':loc.x<-15?'Grand Cayman · bridge & midship':loc.x<-8?'Grand Cayman · open funnel':loc.x>6.5?'Grand Cayman · rescue deck':'Grand Cayman · aft working deck');$('depth').style.display=zone!=='deck'?'none':'flex';let can=nearestDist<2.5;$('zone').classList.toggle('active',can);$('zone').textContent=can?(zone==='deck'?'Enter '+nearestHatch.name+' · R':'Exit '+nearestHatch.name+' · R'):(zone==='deck'?'Hatch ':'Exit ')+Math.round(nearestDist)+'m '+(entryTarget(nearestHatch).y-player.y>1?'▲':entryTarget(nearestHatch).y-player.y<-1?'▼':'')+' · R';$('map').classList.toggle('active',fullMap);$('mapStops').classList.toggle('hidden',!fullMap);
+updateMarine(dt);
+let loc=lpos(player);upperRoof.visible=!(zone==='deck'&&!first&&!fullMap&&loc.y>5.35&&loc.y<7.8&&pointIn(loc,upperFoot));bridgeRoof.visible=!(zone==='deck'&&!first&&!fullMap&&loc.y>2.7&&loc.y<5.5&&pointIn(loc,bridgeFoot));$('goals').classList.toggle('hidden',fullMap);if(zone==='hold'&&!$('interiorChart').classList.contains('hidden'))updateInteriorChart();let nearestHatch=nearbyEntry(),nearestDist=player.distanceTo(entryTarget(nearestHatch));
+$('section').textContent=zone==='bell'?'Enclosed air chamber · '+(player.y>bellWaterY?'above the waterline':'below the waterline'):zone==='hold'?routeLabel(hold.worldToLocal(player.clone())):(loc.x<-38?'Grand Cayman · bow':loc.x<-15?'Grand Cayman · bridge & midship':loc.x<-8?'Grand Cayman · open funnel':loc.x>6.5?'Grand Cayman · rescue deck':'Grand Cayman · aft working deck');$('depth').style.display=zone!=='deck'?'none':'flex';let can=nearestDist<2.5;$('zone').classList.toggle('active',can);$('zone').textContent=can?(zone==='deck'?'Enter '+nearestHatch.name+' · R':'Exit '+nearestHatch.name+' · R'):(zone==='deck'?'Hatch ':'Exit ')+Math.round(nearestDist)+'m '+(entryTarget(nearestHatch).y-player.y>1?'▲':entryTarget(nearestHatch).y-player.y<-1?'▼':'')+' · R';$('map').classList.toggle('active',fullMap);$('mapStops').classList.toggle('hidden',!fullMap);
 if(playing){yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.5;pitch=Math.max(-1,Math.min(1,pitch+((keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0))*dt));
-let forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw));let f=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)-joy.y,r=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+joy.x,u=(keys.has('Space')||rise?1:0)-(keys.has('ShiftLeft')||keys.has('ShiftRight')||sink?1:0);let wanted=forward.multiplyScalar(f).addScaledVector(right,r).add(V(0,u*.72,0));if(wanted.length()>1)wanted.normalize();if(wanted.length()>.15)fullMap=false;wanted.multiplyScalar(trim?1.2:3.75);vel.lerp(wanted,1-Math.exp(-dt*5.5));for(let k of ['x','y','z']){let next=player.clone();next[k]+=vel[k]*dt;if(!collision(next))player.copy(next);else vel[k]=0}
-if(zone==='deck'&&entryCooldown===0){let local=lpos(player),bc=bellLocal(player);if(Math.abs(bc.x)<.74&&bc.z<bellR+.31&&bc.z>bellR-.28&&bc.y>1.13&&bc.y<2.78&&f>0)transition(bellEntry,true);
+let forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw));let f=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)-joy.y,r=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+joy.x,u=(keys.has('Space')||rise?1:0)-(keys.has('ShiftLeft')||keys.has('ShiftRight')||sink?1:0);if(zone==='hold'){forward.applyAxisAngle(V(0,0,1),hold.rotation.z);right.applyAxisAngle(V(0,0,1),hold.rotation.z);}let ascent=V(0,u*.72,0);if(zone==='hold')ascent.applyAxisAngle(V(0,0,1),hold.rotation.z);let wanted=forward.multiplyScalar(f).addScaledVector(right,r).add(ascent);if(wanted.length()>1)wanted.normalize();if(wanted.length()>.15)fullMap=false;wanted.multiplyScalar(trim?1.2:3.75);vel.lerp(wanted,1-Math.exp(-dt*5.5));for(let k of ['x','y','z']){let next=player.clone();next[k]+=vel[k]*dt;if(!collision(next))player.copy(next);else vel[k]=0}
+checkSurface();
+if(playing&&zone==='deck'&&entryCooldown===0){let local=lpos(player),bc=bellLocal(player);if(Math.abs(bc.x)<.74&&bc.z<bellR+.31&&bc.z>bellR-.28&&bc.y>1.13&&bc.y<2.78&&f>0)transition(bellEntry,true);
 else if(u<0){let fq=funnelLocal(player);if(fq.y<2.25&&fq.y>-.1&&Math.hypot(fq.x,fq.z)<1.36){transition(funnelEntry,true)}else{let entered=entries.filter(e=>e.poly).find(e=>{let center=lpos(e.deck);return local.y<.58&&local.y>-.95&&(pointIn(local,e.poly)||Math.hypot(local.x-center.x,local.z-center.z)<.71)});if(entered)transition(entered,true)}}}
 else if(zone==='bell'&&entryCooldown===0){let bc=bellLocal(player),q=bellLocal(player.clone().add(vel.clone().multiplyScalar(.25)));if(Math.abs(bc.x)<.74&&bc.z>bellR-.28&&bc.y>1.1&&bc.y<2.8&&q.z>bc.z+.08)transition(bellEntry,true)}
-if(zone==='bell'&&oldY<bellWaterY&&player.y>=bellWaterY){analyticsEvent('air_pocket_reached');pitch=-.12;notice('Above the shimmering waterline. Look around!')}let actual=(player.y-oldY)/Math.max(dt,.001);oldY=player.y;rate=T.MathUtils.lerp(rate,actual,dt*5);if(Math.abs(rate)>1.15)warnTimer+=dt;else warnTimer=Math.max(0,warnTimer-dt*2);let warn=warnTimer>.35;$('depth').classList.toggle('warn',warn);$('rate').textContent=warn?(rate>0?'▲ Rising too fast':'▼ Descending too fast'):'● Steady';$('depthVal').textContent=(21-player.y).toFixed(1)+' m';let n=nearest();$('inspect').textContent=n&&n.d<=2?'Inspect '+tasks[n.i].title+' · E':'Inspect · E';$('hint').textContent=n&&n.d<=2?'Close enough to inspect.':(zone==='bell'?'Rise toward the shimmering waterline. R exits at the opening.':zone==='hold'?'Swim through the open bulkheads; R exits by a teal marker.':'Swim toward a landmark or use a journal clue.');
+if(zone==='bell'&&oldY<bellWaterY&&player.y>=bellWaterY){analyticsEvent('air_pocket_reached');pitch=-.12;notice('Above the shimmering waterline. Look around!')}let actual=(player.y-oldY)/Math.max(dt,.001);oldY=player.y;rate=T.MathUtils.lerp(rate,actual,dt*5);if(Math.abs(rate)>1.15)warnTimer+=dt;else warnTimer=Math.max(0,warnTimer-dt*2);let warn=warnTimer>.35;$('depth').classList.toggle('warn',warn);$('rate').textContent=warn?(rate>0?'▲ Rising too fast':'▼ Descending too fast'):'● Steady';$('depthVal').textContent=Math.max(0,SURFACE_Y-player.y).toFixed(1)+' m';let n=nearest();$('inspect').textContent=n&&n.d<=2?'Inspect '+tasks[n.i].title+' · E':'Inspect · E';$('hint').textContent=n&&n.d<=2?'Close enough to inspect.':(zone==='bell'?'Rise toward the shimmering waterline. R exits at the opening.':zone==='hold'?'Ship map shows both circuits. Swim through actual openings; rise or sink through the ladder wells.':'Swim toward a landmark or use a journal clue.');
 }
 diver.position.copy(player);diver.rotation.y=yaw;body.rotation.x=.07*Math.sin(time*2.2);let pace=vel.length();if(diverAssetMix){diverAssetMix.update(dt*(.38+Math.min(1.3,pace*.28)));diverAsset.rotation.x=-.025*Math.sin(time*1.8);}
 if(zone==='hold'&&playing){
   let q=hold.worldToLocal(player.clone()),sz=-Math.cos(yaw)>=0?1:-1;
-  let target=V(.72+.35*Math.sin(time*.45),1.55+.16*Math.sin(time*1.1),T.MathUtils.clamp(q.z+sz*5.6,-5.8,29.2));
-  if(!buddyActive){buddy.position.copy(target);buddyActive=true;}
+  let target=q.clone().add(V(.40*Math.sin(time*.45),.15,sz*3.8));
+  for(let i=0;i<8&&holdBlocked(target);i++)target.lerp(q,.34);
+  if(!buddyActive||buddy.position.distanceTo(q)>10){buddy.position.copy(target);buddyActive=true;}
   else buddy.position.lerp(target,1-Math.exp(-dt*(buddy.position.distanceTo(q)<4.0?9:2.2)));
-  buddy.visible=buddy.position.distanceTo(q)>2.8;buddy.rotation.y=sz===1?Math.PI:0;buddy.rotation.z=sz===1?hold.rotation.z:-hold.rotation.z;
+  buddy.visible=buddy.position.distanceTo(q)>2.4&&!holdBlocked(buddy.position);buddy.rotation.y=sz===1?Math.PI:0;buddy.rotation.z=sz===1?hold.rotation.z:-hold.rotation.z;
   buddyBody.rotation.x=.04*Math.sin(time*1.7);if(buddyAssetMix){buddyAssetMix.update(dt*.93);buddyAsset.rotation.x=.028*Math.sin(time*1.8);}
   buddyLegs.forEach(({leg,ankle},i)=>{let s=Math.sin(time*3.6+i*Math.PI);leg.rotation.x=.27*s;ankle.rotation.x=-.21*s;});
   buddyTorch.visible=buddy.visible;buddyTorch.position.copy(buddy.position).add(V(.25,-.09,-sz*.2));buddyTorch.target.position.copy(buddy.position).add(V(.25,-.48,sz*5));
