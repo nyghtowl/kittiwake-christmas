@@ -101,3 +101,7 @@ This edition offers 20 minutes of exploration or a 10-minute challenge and adds 
 
 ## Marine acoustics
 Species-specific humpback whale and bottlenose dolphin hydrophone recordings, credited to [NOAA Fisheries](assets/audio/CREDITS.md), play spatially during rare wildlife encounters. The public game hosts the clips locally; there are no extra external calls during play. Sound can be toggled in the HUD. No music track is included.
+
+## License
+
+Original source code (JavaScript, HTML, CSS, Python generation scripts, and tests) is released under the [MIT License](LICENSE). This license applies to code only. The original dive footage, textures, visual art, 3D models and other media are not licensed under MIT; see [asset rights and third-party notices](ASSET-LICENSE.md). Vendored Three.js retains its own MIT copyright and license notice. NOAA wildlife recordings retain their original public-domain status and attribution.
